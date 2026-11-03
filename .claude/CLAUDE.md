@@ -1,7 +1,7 @@
 # Jarvis (assistant-vocal-local) : consignes pour Claude
 
-Lire d'abord `../methode/METHODE.md`, à chaque reprise. Ce fichier ne contient que les divergences et ce qui est propre
-au projet.
+Méthode commune : `../methode/METHODE.md`. Ce fichier ne contient que les divergences et ce qui est propre au
+projet.
 
 Type : assistant vocal (aucun fichier de type). Statut : POC.
 
