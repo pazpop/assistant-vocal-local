@@ -6,12 +6,12 @@ Prérequis : un jeton d'accès longue durée Home Assistant
 `home_assistant.token` de `config.yml` (jamais commité, jamais en dur dans
 le code).
 """
+import re
 import time
 
 import requests
 
 import config
-from trigger import contient_une_phrase
 
 # Seuls domaines pilotables : la vraie barrière si le LLM invente un entity_id
 # d'un autre domaine (ex: "lock.porte_entree").
@@ -21,20 +21,28 @@ DOMAINES_AUTORISES = {"light", "switch"}
 CONFIRMATION_MAX_S = 3
 CONFIRMATION_INTERVALLE_S = 0.25
 
-# Phrases qui déclenchent une commande domotique (en minuscules), routées vers
-# llm.ask_tool_direct.
-ETEINDRE_TRIGGER_PHRASES = ("éteins", "éteint", "éteindre", "eteins", "eteint", "eteindre")
-ALLUMER_TRIGGER_PHRASES = ("allume", "allumer")
+# Verbes d'une commande (« éteint » compris : Whisper l'écrit souvent pour
+# « éteins »). Précédé de `pas_un_ordre`, le verbe raconte (« j'ai éteint »,
+# « le ciel s'allume ») ou nie (« n'allume pas ») : ce n'est pas une commande.
+_VERBE_DOMOTIQUE = re.compile(
+    r"""(?P<pas_un_ordre>
+            \b(?:ai|as|a|avons|avez|ont|est|sont|était|étaient)(?:-\w+)*\s+
+                (?:(?:bien|déjà|tout|pas|jamais|encore)\s+)*
+          | \b(?:je|il|elle|ils|elles|qui|ne|pas)\s+
+          | \b[jns]'
+        )?
+        \b(?:(?P<eteindre>[ée]tein(?:s|t|dre))|(?P<allumer>r?allume[rsz]?))\b""",
+    re.VERBOSE,
+)
 
 
 def demande_domotique(texte: str) -> str | None:
     """Détecte si une phrase transcrite demande d'allumer ou d'éteindre un
     appareil, et renvoie le nom de l'outil correspondant ('allumer' ou
     'eteindre'), ou None si ce n'est pas une demande de domotique."""
-    if contient_une_phrase(texte, ETEINDRE_TRIGGER_PHRASES):
-        return "eteindre"
-    if contient_une_phrase(texte, ALLUMER_TRIGGER_PHRASES):
-        return "allumer"
+    for verbe in _VERBE_DOMOTIQUE.finditer(texte.lower().replace("’", "'")):
+        if not verbe["pas_un_ordre"]:
+            return "eteindre" if verbe["eteindre"] else "allumer"
     return None
 
 

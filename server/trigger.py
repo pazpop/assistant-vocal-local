@@ -1,8 +1,8 @@
 """Détection de phrases-déclencheuses (mots-clés) dans une question transcrite.
 
 Utilisé par tous les modules qui décident si une question doit être traitée
-par un chemin dédié (météo, alertes, date/heure, minuteur, domotique, reset
-de l'historique, fin de conversation) plutôt que par le LLM générique —
+par un chemin dédié (météo, alertes, date/heure, minuteur, reset de
+l'historique) plutôt que par le LLM générique —
 évite de répéter la même comparaison partout.
 """
 

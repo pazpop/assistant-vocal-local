@@ -851,13 +851,12 @@ python main.py --debug-audio
 
 ## Limites connues
 
-- **Pas de compréhension de la négation** : la détection d'une commande
-  (météo, minuteur, domotique...) repose sur la simple présence d'une
-  phrase-déclencheuse dans ce que tu as dit (`trigger.contient_une_phrase`),
-  pas sur le sens complet de la phrase. Dire "n'allume pas la cuisine"
-  déclenche quand même l'action "allumer", puisque le mot "allume" y est
-  bien présent. Formule tes demandes à l'affirmatif (ex: "éteins la
-  cuisine") pour rester fiable.
+- **Commandes reconnues par mots-clés, pas par le sens** : « n'allume pas la
+  cuisine » et « j'ai éteint la télé » sont écartés de la domotique
+  (`home_assistant.demande_domotique`), mais une tournure moins directe peut
+  encore passer pour un ordre (« n'oublie pas d'éteindre le salon »). Météo et
+  minuteurs se déclenchent sur la simple présence d'un mot (« je ne veux pas
+  de minuteur »). Formule tes demandes à l'affirmatif pour rester fiable.
 
 ## Note sur le coût énergétique de conception
 

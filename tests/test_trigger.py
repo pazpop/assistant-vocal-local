@@ -1,6 +1,6 @@
 """Tests pour trigger.py : détection de phrase-déclencheuse partagée par
 tous les modules qui en ont besoin (météo, alertes, date/heure, minuteur,
-domotique, reset de l'historique, fin de conversation)."""
+reset de l'historique)."""
 from trigger import contient_une_phrase
 
 

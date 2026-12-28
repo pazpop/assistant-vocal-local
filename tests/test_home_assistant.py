@@ -59,6 +59,35 @@ def test_demande_domotique_detecte_allumer_et_eteindre():
     assert demande_domotique("Quel temps fait-il ?") is None
 
 
+def test_demande_domotique_ignore_un_recit_ou_une_negation():
+    for texte in (
+        "J'ai éteint la télé hier, elle chauffait",
+        "J'ai déjà éteint le salon",
+        "As-tu éteint le salon ?",
+        "Pourquoi le ciel s'allume pendant un orage ?",
+        "La lumière qui s’allume toute seule",
+        "Elle éteint toujours la radio",
+        "N'allume pas la cuisine",
+        "La lampe est éteinte ?",
+    ):
+        assert demande_domotique(texte) is None, texte
+
+
+def test_demande_domotique_garde_les_ordres_courants():
+    for texte, attendu in (
+        ("Éteint la lumière du salon", "eteindre"),  # Whisper écrit souvent « éteint »
+        ("Eteins le salon", "eteindre"),
+        ("Est-ce que tu peux éteindre le salon ?", "eteindre"),
+        ("On éteint tout", "eteindre"),
+        ("Rallume la cuisine", "allumer"),
+        ("Allumez le salon", "allumer"),
+        ("S'il te plaît, allume-moi le bureau", "allumer"),
+        ("J'ai éteint la télé, allume le salon", "allumer"),
+        ("N'allume pas la cuisine, éteins-la", "eteindre"),
+    ):
+        assert demande_domotique(texte) == attendu, texte
+
+
 def _commander(service: str, *etats: str | None, attente_max: float = 3) -> str:
     """Commande un appareil dont HA annonce successivement `etats` (None =
     entité inexistante) ; renvoie la phrase dite."""
