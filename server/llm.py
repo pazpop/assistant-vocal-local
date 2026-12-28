@@ -37,7 +37,7 @@ class LanguageModel:
         self._system_message = {"role": "system", "content": system_prompt}
 
         # Historique de conversation, gardé en mémoire pour la durée de la
-        # session uniquement (voir reset_history) — pas de persistance sur
+        # session uniquement (voir oublier_tout) — pas de persistance sur
         # disque : à chaque lancement, Jarvis repart sans historique.
         self.history: list[dict] = []
 
@@ -191,6 +191,9 @@ class LanguageModel:
         indisponible."""
         ollama.generate(model=self.model, prompt="", keep_alive=config.LLM_KEEP_ALIVE)
 
-    def reset_history(self) -> None:
-        """Efface l'historique de conversation en cours (pour cette session)."""
+    def oublier_tout(self) -> Iterator[str]:
+        """Efface l'historique de cette session et le confirme. Un flux, comme
+        les autres réponses : l'effacement a lieu à sa lecture, donc sous le
+        verrou de conversation (voir main.sous_verrou)."""
         self.history = []
+        yield config.MEMORY_RESET_CONFIRMATION

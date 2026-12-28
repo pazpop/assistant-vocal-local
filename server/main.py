@@ -241,12 +241,15 @@ def choisir_reponse(
     executer_outil: Callable[[str, dict], str],
     on_tool_call: Callable[[], None] | None = None,
 ) -> Iterator[str]:
-    """Route une question vers ask_tool_direct (routes directes prioritaires,
-    voir construire_routes_directes) ou ask_with_tools en repli.
+    """Route une question vers l'effacement de l'historique (« oublie tout »),
+    ask_tool_direct (routes directes prioritaires, voir
+    construire_routes_directes) ou ask_with_tools en repli.
 
     Partagée entre la boucle micro locale et satellite_api.py, pour que les
     deux parlent au même Jarvis (mêmes outils, même historique de
     conversation) plutôt que de dupliquer cette logique de routage."""
+    if demande_de_reset(question):
+        return llm.oublier_tout()
     for matcher, tool_executor in routes_directes:
         tools = matcher(question)
         if tools is not None:
@@ -448,15 +451,6 @@ def main() -> None:
                     break
                 dashboard.enregistrer_latence("stt", dt_stt)
                 print(f"Toi     : {question}  (STT: {dt_stt:.2f}s)")
-
-                if demande_de_reset(question):
-                    llm.reset_history()
-                    print(f"Jarvis  : {config.MEMORY_RESET_CONFIRMATION}\n")
-                    play_audio(tts.synthesize(config.MEMORY_RESET_CONFIRMATION), tts.sample_rate)
-                    audio = record_until_silence(
-                        vad, debug=args.debug_audio, no_speech_timeout=config.CONVERSATION_FOLLOWUP_TIMEOUT
-                    )
-                    continue
 
                 if demande_fin_conversation(question):
                     print(f"Jarvis  : {AU_REVOIR}\n")

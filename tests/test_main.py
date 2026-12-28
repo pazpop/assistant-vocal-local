@@ -4,7 +4,14 @@ outils disponibles) — le découpage en phrases, lui, est dans test_phrases.py.
 from unittest.mock import Mock, patch
 
 import config
-from main import construire_outils, construire_routes_directes, construire_system_prompt, demande_fin_conversation
+from llm import LanguageModel
+from main import (
+    choisir_reponse,
+    construire_outils,
+    construire_routes_directes,
+    construire_system_prompt,
+    demande_fin_conversation,
+)
 from timer import TimerManager
 from weather_alerts import ALERT_TOOLS
 from weather import WEATHER_TOOLS
@@ -152,3 +159,16 @@ def test_system_prompt_n_annonce_que_les_modules_actifs():
     assert "- light.salon : Salon" in prompt
     assert config.LLM_PROMPT_METEO in prompt
     assert config.LLM_PROMPT_ALERTES in prompt
+
+
+def test_oublie_tout_efface_l_historique_meme_depuis_un_satellite():
+    """choisir_reponse est le chemin commun au micro du PC et aux satellites.
+    L'effacement attend la lecture du flux, donc le verrou (voir sous_verrou) :
+    sinon une réponse en cours ailleurs se réenregistrerait juste après."""
+    llm = LanguageModel(system_prompt="sys", model="test")
+    llm.history = [{"role": "user", "content": "secret"}]
+
+    reponse = choisir_reponse("Oublie tout", llm, [], [], lambda nom, arguments: "")
+    assert llm.history
+    assert list(reponse) == [config.MEMORY_RESET_CONFIRMATION]
+    assert llm.history == []
