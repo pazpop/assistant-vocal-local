@@ -438,9 +438,10 @@ passé.
 Demande trop vague (« allume la lumière » avec plusieurs lampes) : rien n'est
 exécuté, Jarvis demande une précision (« Quelle lampe ? »).
 
-Home Assistant répond 200 même pour un `entity_id` inexistant : dans ce cas
-(liste de changements vide), Jarvis vérifie l'entité et dit « Je ne trouve
-pas l'appareil … » plutôt que de confirmer une action sans effet.
+Home Assistant répond 200 même si rien n'a changé : Jarvis relit donc l'état
+de l'appareil pendant 3 secondes au plus et ne dit « allumé » que s'il l'est.
+Sinon, il dit que l'appareil est introuvable, ne répond pas ou n'a pas
+confirmé.
 
 **Le nom ne correspond pas à ce que tu dis à voix haute ?** Le LLM voit le
 `friendly_name` Home Assistant de chaque appareil — souvent redondant pour

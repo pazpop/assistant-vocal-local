@@ -6,6 +6,8 @@ Prérequis : un jeton d'accès longue durée Home Assistant
 `home_assistant.token` de `config.yml` (jamais commité, jamais en dur dans
 le code).
 """
+import time
+
 import requests
 
 import config
@@ -14,6 +16,10 @@ from trigger import contient_une_phrase
 # Seuls domaines pilotables : la vraie barrière si le LLM invente un entity_id
 # d'un autre domaine (ex: "lock.porte_entree").
 DOMAINES_AUTORISES = {"light", "switch"}
+
+# Beaucoup d'appareils (Zigbee, Wi-Fi...) remontent leur nouvel état avec un léger retard.
+CONFIRMATION_MAX_S = 3
+CONFIRMATION_INTERVALLE_S = 0.25
 
 # Phrases qui déclenchent une commande domotique (en minuscules), routées vers
 # llm.ask_tool_direct.
@@ -138,26 +144,36 @@ class HomeAssistantClient:
             url, json=payload, headers=self.headers, timeout=5, verify=self.verify_ssl
         )
         reponse.raise_for_status()
-        nom = config.HA_DEVICE_ALIASES.get(entity_id, entity_id)
-        try:
-            changements = reponse.json()
-        except ValueError:
-            changements = None
-        # HA répond 200 même pour une entité inexistante (liste vide) : on
-        # vérifie, pour ne jamais confirmer une action qui n'a rien fait.
-        if changements == [] and not self._entite_existe(entity_id):
-            return f"Je ne trouve pas l'appareil {nom} dans Home Assistant."
         # Dite telle quelle (ask_tool_direct) : alias si défini, sinon entity_id.
         # Sans accord grammatical : le genre de l'appareil n'est pas connu.
-        etat = "allumé" if service == "turn_on" else "éteint"
-        return f"{nom} : {etat}."
+        nom = config.HA_DEVICE_ALIASES.get(entity_id, entity_id)
+        etat_voulu, etat_parle = ("on", "allumé") if service == "turn_on" else ("off", "éteint")
 
-    def _entite_existe(self, entity_id: str) -> bool:
+        # HA répond 200 même si rien n'a changé (entité inexistante, lampe
+        # débranchée...) : seul l'état relu permet de confirmer.
+        limite = time.monotonic() + CONFIRMATION_MAX_S
+        while True:
+            etat = self._lire_etat(entity_id)
+            if etat is None:
+                return f"Je ne trouve pas l'appareil {nom} dans Home Assistant."
+            if etat == etat_voulu:
+                return f"{nom} : {etat_parle}."
+            if etat == "unavailable":
+                return f"{nom} ne répond pas."
+            if time.monotonic() >= limite:
+                return f"{nom} : commande envoyée, mais l'appareil n'a pas confirmé."
+            time.sleep(CONFIRMATION_INTERVALLE_S)
+
+    def _lire_etat(self, entity_id: str) -> str | None:
+        """État actuel ("on", "off", "unavailable"...), None si l'entité n'existe pas."""
         reponse = requests.get(
             f"{self.base_url}/api/states/{entity_id}",
             headers=self.headers, timeout=5, verify=self.verify_ssl,
         )
-        return reponse.status_code != 404
+        if reponse.status_code == 404:
+            return None
+        reponse.raise_for_status()
+        return reponse.json()["state"]
 
     def lister_appareils(self, domaine: str) -> list[dict]:
         """Récupère tous les appareils d'un domaine Home Assistant (ex: 'light')."""
