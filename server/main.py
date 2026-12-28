@@ -11,7 +11,6 @@ import argparse
 import functools
 import queue
 import random
-import re
 import sys
 import threading
 import time
@@ -32,6 +31,7 @@ import date_time
 import satellite_api
 from audio_io import play_audio, record_until_silence
 from date_time import DATE_TIME_TOOLS, demande_date_heure
+from fin_conversation import AU_REVOIR, demande_fin_conversation
 from home_assistant import HA_TOOLS, HomeAssistantClient, demande_domotique
 from llm import LanguageModel, demande_de_reset
 from phrases import decouper_en_phrases
@@ -44,26 +44,9 @@ from wakeword import WakeWordDetector
 from weather import WEATHER_TOOLS, WeatherClient, outils_meteo
 from weather_alerts import ALERT_TOOLS, AlertesMeteoClient, demande_alerte
 
-AU_REVOIR = "À la prochaine !"
 INCOMPREHENSION = "Désolé, je n'ai pas compris. Je repasse en veille."
 ERREUR_VOCALE = "Désolé, j'ai rencontré un problème. Réessaie dans un instant."
 PAUSE_APRES_ERREUR_S = 2  # évite de tourner à 100 % CPU si l'erreur persiste (micro débranché...)
-
-
-MOTS_MAX_AUTOUR_DE_LA_FIN = 3  # « ok merci Jarvis, bonne soirée » = fin ; plus long = une vraie question
-
-
-def demande_fin_conversation(texte: str) -> bool:
-    """Vrai si la phrase transcrite termine la conversation continue
-    (« merci Jarvis »), pour repasser en veille. Seulement si elle se limite
-    à cette formule (au plus MOTS_MAX_AUTOUR_DE_LA_FIN autres mots) :
-    « merci Jarvis, quelle heure est-il ? » est une question, pas un au revoir."""
-    minuscules = texte.lower()
-    for phrase in config.CONVERSATION_END_PHRASES:
-        if phrase in minuscules:
-            reste = minuscules.replace(phrase, " ")
-            return len(re.findall(r"\w+", reste)) <= MOTS_MAX_AUTOUR_DE_LA_FIN
-    return False
 
 
 def parse_args() -> argparse.Namespace:
@@ -261,6 +244,20 @@ def choisir_reponse(
     )
 
 
+def repondre_satellite(
+    question: str,
+    llm: LanguageModel,
+    routes_directes: list[tuple[Callable[[str], list[dict] | None], Callable[[str, dict], str]]],
+    tools_disponibles: list[dict],
+    executer_outil: Callable[[str, dict], str],
+) -> Iterator[str]:
+    """Comme choisir_reponse, plus l'au revoir : un satellite n'a pas la
+    boucle de conversation du PC, qui le gère elle-même."""
+    if demande_fin_conversation(question):
+        return iter([AU_REVOIR])
+    return choisir_reponse(question, llm, routes_directes, tools_disponibles, executer_outil)
+
+
 def main() -> None:
     args = parse_args()
 
@@ -365,7 +362,7 @@ def main() -> None:
         phrase ; la synthèse et l'envoi sont gérés côté satellite_api."""
         routes, outils, executeur = construire_pile(zone)
         return sous_verrou(
-            verrou_conversation, choisir_reponse(question, llm, routes, outils, executeur)
+            verrou_conversation, repondre_satellite(question, llm, routes, outils, executeur)
         )
 
     if config.SATELLITE_ENABLED:
@@ -399,7 +396,7 @@ def main() -> None:
     print(f"Assistant prêt. Dis '{config.WAKE_WORD_DISPLAY_NAME}' pour commencer.")
     print(
         "(Ctrl+C pour quitter — \"oublie tout\" efface la mémoire — "
-        "\"merci Jarvis\" termine la conversation)\n"
+        "\"merci\" termine la conversation)\n"
     )
 
     while True:
@@ -431,7 +428,7 @@ def main() -> None:
             # on réécoute directement après la réponse, sans redemander le
             # mot-clé. On sort de cette boucle (retour en veille) si
             # personne ne parle dans le délai imparti, si le STT ne comprend
-            # rien, ou sur "merci Jarvis".
+            # rien, ou sur un au revoir ("merci").
             while True:
                 if audio.size == 0:
                     print("→ Aucun audio capté, retour en veille.\n")
@@ -492,7 +489,7 @@ def main() -> None:
                     play_audio(tts.synthesize(ERREUR_VOCALE), tts.sample_rate)
                     break
                 dashboard.enregistrer_latence("reponse", time.time() - t_reponse)
-                print("👂 (je t'écoute encore — dis \"merci Jarvis\" pour terminer)\n")
+                print("👂 (je t'écoute encore — dis \"merci\" pour terminer)\n")
 
                 audio = record_until_silence(
                     vad, debug=args.debug_audio, no_speech_timeout=config.CONVERSATION_FOLLOWUP_TIMEOUT

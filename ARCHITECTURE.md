@@ -165,6 +165,7 @@ assistant-vocal-local/
 │   ├── wakeword.py       # Détection "Hey Jarvis" (openWakeWord)
 │   ├── stt.py            # Transcription (faster-whisper)
 │   ├── llm.py            # Appel Ollama + historique de session + tool-calling
+│   ├── fin_conversation.py  # Reconnaît l'au revoir (« merci », « bonne nuit »)
 │   ├── trigger.py           # Détection de phrase-déclencheuse (partagée)
 │   ├── weather.py             # Météo actuelle et prévisions via Open-Meteo (sans clé API)
 │   ├── weather_alerts.py       # Alertes météo (flux Atom Environnement Canada)
@@ -502,11 +503,10 @@ n'a besoin d'aucun outil.
 "Hey Jarvis" pour poser une question de suite. Trois façons dont ça se
 termine :
 
-- **À la voix** : dis *"merci Jarvis"* (ou une variante, voir
-  `CONVERSATION_END_PHRASES` dans `config.py`) — Jarvis dit au revoir et
-  repasse en veille (attente du mot-clé). Seulement si la phrase se limite à la
-  formule (3 autres mots au plus) : « merci Jarvis, quelle heure est-il ? » est
-  traité comme une question.
+- **À la voix** : dis *"merci"*, *"c'est tout"*, *"non merci"*, *"bonne
+  nuit"*, *"stop"*... (`server/fin_conversation.py`) — Jarvis dit au revoir et
+  repasse en veille (attente du mot-clé). Seulement si la phrase se limite à
+  cela : « merci, quelle heure est-il ? » est traité comme une question.
 - **Silence** : si tu ne dis rien dans les `conversation.followup_timeout`
   secondes (6s par défaut) qui suivent sa réponse, Jarvis repasse en veille
   sans un mot. Idem après le mot-clé si personne ne parle dans les
