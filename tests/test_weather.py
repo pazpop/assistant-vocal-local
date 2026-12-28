@@ -7,6 +7,7 @@ import requests
 
 from weather import (
     DESCRIPTIONS_METEO,
+    HORS_PREVISION_TOOLS,
     METEO_ACTUELLE_TOOLS,
     PREVISION_TOOLS,
     WeatherClient,
@@ -334,3 +335,21 @@ def test_outils_meteo_choisit_la_prevision_pour_demain():
     assert outils_meteo("Quel temps fera-t-il après-demain ?") == PREVISION_TOOLS
     assert outils_meteo("Quelle est la météo ?") == METEO_ACTUELLE_TOOLS
     assert outils_meteo("Quelle heure est-il demain ?") is None
+
+
+def test_outils_meteo_ne_donne_pas_la_meteo_actuelle_pour_un_jour_non_gere():
+    for question in (
+        "Quel temps fera-t-il samedi ?",
+        "La météo de ce week-end ?",
+        "Quelle est la météo dans cinq jours ?",
+        "Il va pleuvoir la semaine prochaine ?",
+    ):
+        assert outils_meteo(question) == HORS_PREVISION_TOOLS, question
+    assert outils_meteo("Quelle météo demain samedi ?") == PREVISION_TOOLS
+    assert outils_meteo("Quelle météo aujourd'hui lundi ?") == METEO_ACTUELLE_TOOLS
+    assert outils_meteo("Il pleut toujours ?") == METEO_ACTUELLE_TOOLS
+
+
+def test_jour_non_gere_le_dit_clairement():
+    nom = HORS_PREVISION_TOOLS[0]["function"]["name"]
+    assert "après-demain" in _client_factice().executer_outil(nom, {})

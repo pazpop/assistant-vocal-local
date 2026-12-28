@@ -126,6 +126,26 @@ PREVISION_TOOLS = [
 
 WEATHER_TOOLS = METEO_ACTUELLE_TOOLS + PREVISION_TOOLS
 
+# Réponse fixe pour un jour non géré (« samedi »), sinon Jarvis donnerait la
+# météo actuelle à la place. Sans paramètre : ask_tool_direct n'appelle pas le
+# LLM. Choisi par outils_meteo() seulement, donc absent de WEATHER_TOOLS.
+HORS_PREVISION_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "prevision_indisponible",
+            "description": "Dit quels jours de prévision sont disponibles.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+]
+HORS_PREVISION = "Je ne connais la météo que pour maintenant, demain et après-demain."
+JOURS_NON_GERES = (
+    "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche",
+    "week-end", "weekend", "semaine",
+    " jours",  # « dans cinq jours » ; l'espace écarte « toujours »
+)
+
 # Phrases qui déclenchent une question météo (comparaison en minuscules),
 # utilisées pour router vers llm.ask_tool_direct plutôt que le LLM générique
 # (voir la docstring de cette méthode pour le pourquoi de l'absence
@@ -167,11 +187,18 @@ def demande_prevision(texte: str) -> bool:
 
 def outils_meteo(question: str) -> list[dict] | None:
     """L'unique outil météo qui correspond à la question (prévision si elle
-    parle de demain, sinon météo actuelle), ou None si ce n'est pas une
-    question météo. Choisi ici, pas par le LLM : plus fiable."""
+    parle de demain, réponse fixe pour un autre jour, sinon météo actuelle),
+    ou None si ce n'est pas une question météo. Choisi ici, pas par le LLM :
+    plus fiable."""
     if not demande_meteo(question):
         return None
-    return PREVISION_TOOLS if demande_prevision(question) else METEO_ACTUELLE_TOOLS
+    if demande_prevision(question):
+        return PREVISION_TOOLS
+    if contient_une_phrase(question, JOURS_NON_GERES) and not contient_une_phrase(
+        question, ("aujourd'hui", "aujourd’hui")
+    ):
+        return HORS_PREVISION_TOOLS
+    return METEO_ACTUELLE_TOOLS
 
 
 def geocoder(requete: str) -> tuple[float, float, str]:
@@ -313,4 +340,6 @@ class WeatherClient:
             return self.obtenir_meteo(ville=ville)
         if nom == "obtenir_prevision_meteo":
             return self.obtenir_prevision(jour=arguments.get("jour") or "demain", ville=ville)
+        if nom == "prevision_indisponible":
+            return HORS_PREVISION
         return f"Outil météo inconnu : {nom}"

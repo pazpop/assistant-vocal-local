@@ -573,7 +573,8 @@ météo pour demain ?", "va-t-il pleuvoir après-demain ?"),
 `weather.outils_meteo()` choisit `obtenir_prevision_meteo` (conditions,
 températures min/max, probabilité de précipitations si ≥ 20 %) : le choix de
 l'outil est fait par mots-clés, pas par le LLM, qui n'extrait que le jour et
-la ville. `weather.demande_meteo()` détecte la question ("météo", "il pleut",
+la ville. Pour un autre jour (« samedi », « ce week-end »), Jarvis dit qu'il
+ne connaît que maintenant, demain et après-demain. `weather.demande_meteo()` détecte la question ("météo", "il pleut",
 "quel temps fera"...) pour l'envoyer via `llm.ask_tool_direct`, sans
 historique ni reformulation par le LLM (voir
 [Pourquoi ces choix ?](#pourquoi-ces-choix)).
