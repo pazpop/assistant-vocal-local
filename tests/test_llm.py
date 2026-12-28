@@ -1,8 +1,9 @@
 """Tests pour llm.py : dispatch d'outils et déclenchement de on_tool_call,
 avec ollama.chat entièrement mocké (aucun appel réseau ni serveur Ollama requis)."""
+import json
 from unittest.mock import patch
 
-from llm import DEMANDE_DE_PRECISION, LanguageModel, demande_de_reset
+from llm import DEMANDE_DE_PRECISION, LanguageModel, _format_reponse, demande_de_reset
 
 
 def _lm_factice() -> LanguageModel:
@@ -140,92 +141,68 @@ def test_ask_with_tools_sans_on_tool_call_ne_plante_pas():
     assert fragments == ["Voilà."]
 
 
+OUTIL_HEURE = {
+    "type": "function",
+    "function": {
+        "name": "obtenir_date_heure",
+        "parameters": {"type": "object", "properties": {"ville": {"type": "string"}}, "required": []},
+    },
+}
+OUTIL_ALLUMER = {
+    "type": "function",
+    "function": {
+        "name": "allumer",
+        "parameters": {
+            "type": "object",
+            "properties": {"entity_id": {"type": "string"}},
+            "required": ["entity_id"],
+        },
+    },
+}
+
+
+def _json_du_llm(**contenu):
+    return {"message": _Message(content=json.dumps(contenu))}
+
+
 def test_ask_tool_direct_relaie_le_resultat_sans_reformulation():
-    """ask_tool_direct ne redemande jamais au LLM de reformuler le résultat
-    de l'outil : la phrase de l'outil est relayée telle quelle, en un seul
-    appel à ollama.chat (pas de second aller-retour)."""
-    appels = []
-
-    def fake_chat(model, messages, tools=None, stream=False, keep_alive=None):
-        return {
-            "message": _Message(
-                tool_calls=[{"function": {"name": "obtenir_date_heure", "arguments": {}}}]
-            )
-        }
-
-    lm = _lm_factice()
-    with patch("llm.ollama.chat", side_effect=fake_chat) as mock_chat:
-        fragments = list(
-            lm.ask_tool_direct(
-                "quelle heure est-il ?",
-                tools=[{"x": 1}],
-                tool_executor=lambda n, a: "Il est 8 heures 58.",
-                on_tool_call=lambda: appels.append(1),
-            )
-        )
-
-    assert fragments == ["Il est 8 heures 58."]
-    assert appels == [1]
-    mock_chat.assert_called_once()  # aucun second appel de reformulation
-
-
-def test_ask_tool_direct_sans_historique_mais_memorise_lechange():
-    """Le message envoyé au LLM ne contient ni system_prompt+historique
-    complet, juste la question — mais le tour est quand même mémorisé pour
-    la suite de la conversation."""
+    """La phrase de l'outil est relayée telle quelle, en un seul appel au LLM,
+    sans historique (il répondrait « de mémoire »), mais l'échange est mémorisé."""
+    appels, attentes = [], []
     lm = _lm_factice()
     lm.history = [{"role": "user", "content": "vieille question"}, {"role": "assistant", "content": "vieille réponse"}]
+    reponse_llm = _json_du_llm(outil="obtenir_date_heure", arguments={"ville": "Tokyo"})
 
-    def fake_chat(model, messages, tools=None, stream=False, keep_alive=None):
-        return {
-            "message": _Message(
-                tool_calls=[{"function": {"name": "obtenir_date_heure", "arguments": {}}}]
-            )
-        }
+    def executeur(nom, arguments):
+        appels.append((nom, arguments))
+        return "Il est 8 heures 58."
 
-    with patch("llm.ollama.chat", side_effect=fake_chat) as mock_chat:
+    with patch("llm.ollama.chat", return_value=reponse_llm) as mock_chat:
         fragments = list(
-            lm.ask_tool_direct(
-                "quelle heure est-il ?",
-                tools=[{"x": 1}],
-                tool_executor=lambda n, a: "Il est 8 heures 58.",
-            )
+            lm.ask_tool_direct("quelle heure à Tokyo ?", [OUTIL_HEURE], executeur, lambda: attentes.append(1))
         )
 
     assert fragments == ["Il est 8 heures 58."]
-    _, kwargs = mock_chat.call_args
-    assert kwargs["messages"] == [
-        {"role": "system", "content": "sys"},
-        {"role": "user", "content": "quelle heure est-il ?"},
-    ]
+    assert appels == [("obtenir_date_heure", {"ville": "Tokyo"})]
+    assert attentes == [1]
+    mock_chat.assert_called_once()
+    messages = mock_chat.call_args.kwargs["messages"]
+    assert [m["role"] for m in messages] == ["system", "user"]
+    assert messages[1]["content"] == "quelle heure à Tokyo ?"
     assert lm.history[-2:] == [
-        {"role": "user", "content": "quelle heure est-il ?"},
+        {"role": "user", "content": "quelle heure à Tokyo ?"},
         {"role": "assistant", "content": "Il est 8 heures 58."},
     ]
 
 
-def test_ask_tool_direct_sans_appel_d_outil_appelle_loutil_lui_meme():
-    """Garde-fou principal : si le LLM répond en texte libre sans appeler
-    l'outil (le modèle invente alors un gabarit non rempli, ex: "[jour],
-    [mois] [année]"), ce texte est ignoré : l'outil est appelé sans argument
-    et sa réponse déterministe est utilisée."""
+def test_ask_tool_direct_reponse_illisible_appelle_l_outil_sans_argument():
+    """JSON coupé ou vide : l'outil sans argument obligatoire répond quand même."""
     lm = _lm_factice()
-
-    def fake_chat(model, messages, tools=None, stream=False, keep_alive=None):
-        return {"message": _Message(content="On est le [jour], [mois] [année].", tool_calls=None)}
-
-    outil_tools = [{"type": "function", "function": {"name": "obtenir_date_heure"}}]
-
-    with patch("llm.ollama.chat", side_effect=fake_chat):
-        fragments = list(
-            lm.ask_tool_direct(
-                "on est quel jour ?",
-                tools=outil_tools,
-                tool_executor=lambda n, a: "Nous sommes le lundi 14 septembre 2026.",
-            )
-        )
-
-    assert fragments == ["Nous sommes le lundi 14 septembre 2026."]
+    for contenu in ("", '{"outil": "obt', "[]", '{"outil": "inconnu", "arguments": {}}'):
+        with patch("llm.ollama.chat", return_value={"message": _Message(content=contenu)}):
+            assert list(lm.ask_tool_direct("on est quel jour ?", [OUTIL_HEURE], lambda n, a: f"{n} {a}")) == [
+                "obtenir_date_heure {}"
+            ], contenu
 
 
 def test_ask_tool_direct_sans_parametre_n_appelle_pas_le_llm():
@@ -242,44 +219,35 @@ def test_ask_tool_direct_sans_parametre_n_appelle_pas_le_llm():
     assert lm.history[-1] == {"role": "assistant", "content": "Aucune."}
 
 
-OUTIL_ALLUMER = {
-    "type": "function",
-    "function": {
-        "name": "allumer",
-        "parameters": {
-            "type": "object",
-            "properties": {"entity_id": {"type": "string"}},
-            "required": ["entity_id"],
-        },
-    },
-}
-
-
-def _reponse_a_allume_la_lumiere(message: dict) -> str:
-    """Ce que Jarvis dit quand le LLM répond `message` sans l'argument
-    obligatoire ; l'outil ne doit jamais être exécuté."""
+def _reponse_a_allume_la_lumiere(reponse_llm: dict) -> str:
+    """Ce que Jarvis dit quand il manque l'argument obligatoire ; l'outil ne
+    doit jamais être exécuté."""
 
     def executeur(nom, arguments):
         raise AssertionError("outil exécuté sans son argument obligatoire")
 
     lm = _lm_factice()
-    with patch("llm.ollama.chat", return_value={"message": _Message(**message)}):
+    with patch("llm.ollama.chat", return_value=reponse_llm):
         reponse = "".join(lm.ask_tool_direct("allume la lumière", [OUTIL_ALLUMER], executeur))
     assert lm.history[-1] == {"role": "assistant", "content": reponse}
     return reponse
 
 
-def test_ask_tool_direct_relaie_la_question_du_llm_si_l_argument_manque():
-    assert _reponse_a_allume_la_lumiere({"content": "Quelle lampe ?"}) == "Quelle lampe ?"
+def test_ask_tool_direct_relaie_la_question_du_llm():
+    assert _reponse_a_allume_la_lumiere(_json_du_llm(question="Quelle lampe ?")) == "Quelle lampe ?"
 
 
-def test_ask_tool_direct_ne_relaie_jamais_une_fausse_confirmation():
-    """Sans appel d'outil, « C'est allumé » est inventé : rien n'a été fait."""
-    for texte in ("C'est allumé.", "Je rallume la lampe ! Tu préfères plus clair ?"):
-        assert _reponse_a_allume_la_lumiere({"content": texte}) == DEMANDE_DE_PRECISION
+def test_ask_tool_direct_demande_une_precision_si_l_argument_manque():
+    for reponse_llm in (
+        _json_du_llm(outil="allumer", arguments={}),
+        _json_du_llm(outil="allumer", arguments={"entity_id": ""}),
+        _json_du_llm(question=""),
+        {"message": _Message(content="C'est allumé.")},
+    ):
+        assert _reponse_a_allume_la_lumiere(reponse_llm) == DEMANDE_DE_PRECISION
 
 
-def test_ask_tool_direct_demande_une_precision_si_l_appel_est_incomplet():
-    for arguments in ({}, {"entity_id": ""}):
-        appel = {"function": {"name": "allumer", "arguments": arguments}}
-        assert _reponse_a_allume_la_lumiere({"tool_calls": [appel]}) == DEMANDE_DE_PRECISION
+def test_la_question_n_est_proposee_que_si_un_argument_est_obligatoire():
+    """Sinon le LLM demanderait « dans quelle ville ? » au lieu de répondre."""
+    assert "question" in json.dumps(_format_reponse([OUTIL_ALLUMER]))
+    assert "question" not in json.dumps(_format_reponse([OUTIL_HEURE]))

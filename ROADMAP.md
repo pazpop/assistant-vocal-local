@@ -108,7 +108,7 @@ passer les noms d'artistes de la bibliothèque à Whisper (`initial_prompt`).
 ## Idées à l'étude
 
 - **Moteur de recherche Internet** (API Brave Search, gratuite jusqu'à 2000
-  requêtes/mois), sur le modèle de `weather.py`. Risque : qwen2.5:7b peut
+  requêtes/mois), sur le modèle de `weather.py`. Risque : qwen3.5:9b peut
   mal interpréter des extraits. Prototyper, tester sur des questions
   factuelles, puis décider.
 - **Prévisions plus lointaines** (« ce week-end », « lundi », une semaine) :
@@ -132,8 +132,6 @@ passer les noms d'artistes de la bibliothèque à Whisper (`initial_prompt`).
   sur le réseau.
 - **Intégration Wyoming** (protocole de Home Assistant Voice), pour utiliser
   d'autres satellites que le client maison.
-- **Bench d'un modèle plus adapté au français + appels d'outils** que
-  qwen2.5:7b.
 
 ## Limites connues
 

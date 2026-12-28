@@ -71,7 +71,7 @@ python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements.txt
 Copy-Item config.yml.example config.yml   # adapte au moins ta ville sous location:
-ollama pull qwen2.5:7b
+ollama pull qwen3.5:9b
 cd models\piper
 python -m piper.download_voices fr_FR-tom-medium
 cd ..\..

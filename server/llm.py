@@ -1,5 +1,5 @@
 """Module LLM utilisant Ollama comme serveur d'inférence local."""
-import re
+import json
 from typing import Callable, Iterator
 
 import ollama
@@ -10,8 +10,13 @@ from trigger import contient_une_phrase
 
 # Dite quand un argument obligatoire manque et que le LLM n'a pas posé de question.
 DEMANDE_DE_PRECISION = "Je n'ai pas bien compris. Peux-tu préciser ta demande ?"
-# Une seule phrase, interrogative : « Je l'allume ! Autre chose ? » affirme une action jamais faite.
-_QUESTION_SEULE = re.compile(r"[^.!?\n]+\?")
+
+CONSIGNE_JSON = (
+    'Réponds uniquement par un objet JSON : {"outil": ..., "arguments": {...}} pour '
+    "appeler l'outil qui répond à la demande. Seulement s'il manque une information "
+    'indispensable : {"question": "..."}, une courte question à l\'utilisateur, en le '
+    "tutoyant. Outils :\n"
+)
 
 
 def _arguments_obligatoires(tools: list[dict], nom: str) -> list[str]:
@@ -20,6 +25,27 @@ def _arguments_obligatoires(tools: list[dict], nom: str) -> list[str]:
         if fonction.get("name") == nom:
             return fonction.get("parameters", {}).get("required", [])
     return []
+
+
+def _format_reponse(tools: list[dict]) -> dict:
+    """Schéma JSON imposé au LLM par Ollama : un appel à l'un des `tools`, ou
+    une question si un argument obligatoire peut manquer."""
+    choix = [
+        {
+            "type": "object",
+            "properties": {
+                "outil": {"const": outil["function"]["name"]},
+                "arguments": {**outil["function"]["parameters"], "additionalProperties": False},
+            },
+            "required": ["outil", "arguments"],
+        }
+        for outil in tools
+    ]
+    if any(outil["function"]["parameters"].get("required") for outil in tools):
+        choix.append(
+            {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}
+        )
+    return {"anyOf": choix}
 
 
 def demande_de_reset(texte: str) -> bool:
@@ -134,59 +160,58 @@ class LanguageModel:
         tool_executor: Callable[[str, dict], str],
         on_tool_call: Callable[[], None] | None = None,
     ) -> Iterator[str]:
-        """Comme ask_with_tools, mais pour un UNIQUE outil dont le résultat
-        est déjà une phrase prête à être dite (météo, date/heure, minuteur...) :
+        """Comme ask_with_tools, mais pour un outil dont le résultat est déjà une phrase prête à être dite (météo, date/heure, minuteur...) :
         on s'arrête après l'appel d'outil, sans redemander au LLM de la
-        reformuler. Sinon qwen2.5:7b invente parfois un gabarit non rempli
+        reformuler. Sinon un petit modèle invente parfois un gabarit non rempli
         ("[jour], [mois]") ou bascule en anglais.
 
-        Le LLM ne sert qu'à extraire les arguments (et n'est même pas appelé
-        pour un outil sans paramètre) : s'il répond en texte libre sans
-        appeler l'outil, ce texte est ignoré (hallucination) et le premier
-        outil de `tools` est appelé sans argument. S'il manque alors un
-        argument obligatoire, rien n'est exécuté : on relaie la question du
-        LLM (« Quelle lampe ? »), ou DEMANDE_DE_PRECISION s'il a dit autre
-        chose (« C'est allumé » serait faux).
+        Le LLM ne sert qu'à choisir l'outil et ses arguments (et n'est même pas
+        appelé pour un outil sans paramètre), dans un format JSON imposé : avec
+        le tool-calling libre, qwen3.5:9b dit souvent « c'est fait » sans
+        appeler l'outil. Réponse illisible : le premier outil de `tools` est
+        appelé sans argument. S'il manque un argument obligatoire, rien n'est
+        exécuté : on relaie la question du LLM, ou DEMANDE_DE_PRECISION.
 
         Jamais d'historique envoyé au modèle : sur une question de suivi,
-        qwen2.5:7b répond "de mémoire" au lieu de rappeler l'outil (valeur
+        un petit modèle répond "de mémoire" au lieu de rappeler l'outil (valeur
         périmée, ou confirmation d'action jamais exécutée). Le tour reste
         mémorisé pour la suite (voir _enregistrer_echange)."""
-        def appel_sans_argument() -> list[dict]:
-            return [{"function": {"name": tools[0]["function"]["name"], "arguments": {}}}]
+        sans_parametre = not tools[0]["function"]["parameters"]["properties"]
+        choix = {} if sans_parametre else self._choisir_outil(question, tools)
+        nom, arguments = tools[0]["function"]["name"], {}
+        if choix.get("outil") in [outil["function"]["name"] for outil in tools]:
+            nom, arguments = choix["outil"], choix.get("arguments") or {}
 
-        texte_llm = ""
-        if tools[0].get("function", {}).get("parameters", {}).get("properties") == {}:
-            # Aucun paramètre à extraire : le LLM n'aurait rien à décider.
-            tool_calls = appel_sans_argument()
-        else:
-            messages = [self._system_message, {"role": "user", "content": question}]
-            response = ollama.chat(
-                model=self.model, messages=messages, tools=tools, keep_alive=config.LLM_KEEP_ALIVE
-            )
-            texte_llm = (response["message"].get("content") or "").strip()
-            tool_calls = response["message"].get("tool_calls") or appel_sans_argument()
-
-        if any(
-            call["function"]["arguments"].get(argument) in (None, "")
-            for call in tool_calls
-            for argument in _arguments_obligatoires(tools, call["function"]["name"])
+        if "question" in choix or any(
+            arguments.get(cle) in (None, "") for cle in _arguments_obligatoires(tools, nom)
         ):
-            reponse = texte_llm if _QUESTION_SEULE.fullmatch(texte_llm) else DEMANDE_DE_PRECISION
-            yield reponse
-            self._enregistrer_echange(question, reponse)
-            return
-
-        if on_tool_call is not None:
-            on_tool_call()
-
-        resultats = [
-            str(tool_executor(call["function"]["name"], call["function"]["arguments"]))
-            for call in tool_calls
-        ]
-        reponse = " ".join(resultats)
+            reponse = choix.get("question") or DEMANDE_DE_PRECISION
+        else:
+            if on_tool_call is not None:
+                on_tool_call()
+            reponse = str(tool_executor(nom, arguments))
         yield reponse
         self._enregistrer_echange(question, reponse)
+
+    def _choisir_outil(self, question: str, tools: list[dict]) -> dict:
+        """{"outil", "arguments"} ou {"question"} ; {} si la réponse est illisible."""
+        consigne = CONSIGNE_JSON + json.dumps([outil["function"] for outil in tools], ensure_ascii=False)
+        reponse = ollama.chat(
+            model=self.model,
+            messages=[
+                {"role": "system", "content": f"{self._system_message['content']}\n\n{consigne}"},
+                {"role": "user", "content": question},
+            ],
+            format=_format_reponse(tools),
+            think=False,  # le format suffit ; réfléchir triplerait l'attente
+            options={"temperature": 0},
+            keep_alive=config.LLM_KEEP_ALIVE,
+        )
+        try:
+            choix = json.loads(reponse["message"].get("content") or "")
+        except ValueError:
+            return {}
+        return choix if isinstance(choix, dict) else {}
 
     def warm_up(self) -> None:
         """Charge le modèle en VRAM (sans rien générer) : la première question

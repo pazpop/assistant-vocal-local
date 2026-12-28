@@ -82,3 +82,10 @@ def test_decouper_ignore_le_vide():
 def test_nettoyer_pour_la_voix(brut, attendu):
     """Piper lit les symboles Markdown à voix haute (« astérisque »)."""
     assert nettoyer_pour_la_voix(brut) == attendu
+
+
+def test_nettoyer_pour_la_voix_retire_les_emojis():
+    """Piper les lit : « 🌟 » devient « étoile brillante »."""
+    assert nettoyer_pour_la_voix("C'est noté ! 🌟") == "C'est noté !"
+    assert nettoyer_pour_la_voix("🍳") == ""
+    assert nettoyer_pour_la_voix("Il fait 20 °C ☀️ à l'extérieur") == "Il fait 20 °C à l'extérieur"

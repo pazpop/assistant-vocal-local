@@ -21,7 +21,7 @@ $ErrorActionPreference = "Stop"
 
 $RepoZipUrl = "https://github.com/pazpop/assistant-vocal-local/archive/refs/heads/main.zip"
 $RepoFolderName = "assistant-vocal-local"
-$ModeleOllama = "qwen2.5:7b"
+$ModeleOllama = "qwen3.5:9b"
 
 function Confirmer([string]$Message) {
     $reponse = Read-Host "$Message [O/n]"

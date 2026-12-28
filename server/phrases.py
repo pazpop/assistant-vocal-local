@@ -12,13 +12,15 @@ FIN_DE_PHRASE = re.compile(r"([^.!?]*[.!?]+)")
 
 _LIEN = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 _TITRE_OU_PUCE = re.compile(r"^[ \t]*(?:#{1,6}|[-*+])[ \t]+", re.MULTILINE)
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\u20E3]+")
 _SOULIGNE = re.compile(r"(?<!\w)_+([^_\n]+)_+(?!\w)")
 
 
 def nettoyer_pour_la_voix(texte: str) -> str:
     """Retire la mise en forme Markdown que le LLM ajoute parfois (**gras**,
-    *italique*, `code`, titres, puces, liens) : Piper la lirait à voix haute
-    (« astérisque astérisque »)."""
+    *italique*, `code`, titres, puces, liens) et ses émojis : Piper les lirait
+    à voix haute (« astérisque astérisque », « étoile brillante »)."""
+    texte = _EMOJI.sub("", texte)
     texte = _LIEN.sub(r"\1", texte)
     texte = _TITRE_OU_PUCE.sub("", texte)
     texte = _SOULIGNE.sub(r"\1", texte)

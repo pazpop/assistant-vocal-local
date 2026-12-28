@@ -123,7 +123,7 @@ STT_COMPUTE_TYPE = _get("stt.compute_type", "float16")
 STT_LANGUAGE = _get("stt.language", "fr")
 
 # --- LLM (Ollama) ---
-LLM_MODEL = _get("llm.model", "qwen2.5:7b")
+LLM_MODEL = _get("llm.model", "qwen3.5:9b")
 LLM_KEEP_ALIVE = _get("llm.keep_alive", "30m")  # durée de maintien du modèle en VRAM
 # Prompt système assemblé par main.construire_system_prompt : la base, puis une
 # section par capacité réellement active (un module désactivé n'est jamais

@@ -44,7 +44,7 @@ les haut-parleurs sont ceux du PC.
 flowchart LR
     Mic([🎙️ Micro]) --> WW["openWakeWord<br/>'Hey Jarvis'"]
     WW --> STT[faster-whisper<br/>STT local]
-    STT --> LLM{{Ollama<br/>Qwen2.5:7b}}
+    STT --> LLM{{Ollama<br/>Qwen3.5:9b}}
     LLM <-->|appel d'outil| HA[🏠 Home Assistant<br/>API REST locale]
     LLM <-->|appel d'outil| METEO[🌤️ Open-Meteo<br/>API gratuite]
     LLM <-->|appel d'outil| ALERTES["🚨 Alertes météo<br/>flux Atom"]
@@ -68,7 +68,7 @@ flowchart LR
 | Mot-clé | [openWakeWord](https://github.com/dscripka/openWakeWord) | Détection de "Hey Jarvis", en continu, en local |
 | VAD | [Silero VAD](https://github.com/snakers4/silero-vad) | Détecte le début/la fin de la parole (pas un simple seuil de volume) |
 | STT | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | Parole → texte (GPU) |
-| LLM | [Ollama](https://ollama.com) (Qwen2.5:7b par défaut) | Modèle de langage, tool-calling, conversation |
+| LLM | [Ollama](https://ollama.com) (Qwen3.5:9b par défaut) | Modèle de langage, tool-calling, conversation |
 | TTS | [Piper](https://github.com/OHF-Voice/piper1-gpl) (voix `fr_FR-tom-medium`) | Texte → parole (CPU) |
 | Domotique | [Home Assistant](#domotique--home-assistant-en-local) (API REST, ton réseau) | Allumer/éteindre lumières et prises |
 | Météo | [Open-Meteo](#météo) (API gratuite) | Conditions actuelles et prévision (demain, après-demain) |
@@ -271,7 +271,7 @@ la fenêtre ouverte), pour double-cliquer sans rien taper.
 4. Récupère le dépôt si besoin (détecté par la présence de
    `requirements.txt` à côté du script).
 5. Une confirmation groupée pour le reste (venv, `pip install`, modèle
-   Ollama `qwen2.5:7b` ~4,7 Go, voix Piper) — pas une par paquet Python,
+   Ollama `qwen3.5:9b` ~6,6 Go, voix Piper) — pas une par paquet Python,
    contrairement à Python/Ollama : ce sont des dépendances du projet
    lui-même, scopées au venv (`.venv/`), pas des installations système.
 6. **Ne lance jamais `launch.py`** : affiche la commande à taper, pour que
@@ -434,6 +434,11 @@ HA, ce chemin continue de fonctionner en parallèle, indépendamment de Jarvis.
 `device_aliases` (ou de l'`entity_id` à défaut), pas d'une reformulation par
 le LLM — un peu moins naturel, mais toujours fidèle à ce qui s'est vraiment
 passé.
+
+Pour ces réponses directes, le LLM ne fait que choisir l'outil et ses
+arguments, dans un format JSON imposé par Ollama (`llm._format_reponse`).
+Avec l'appel d'outils habituel, qwen3.5:9b dit souvent « c'est fait » sans
+rien appeler.
 
 Demande trop vague (« allume la lumière » avec plusieurs lampes) : rien n'est
 exécuté, Jarvis demande une précision (« Quelle lampe ? »).
@@ -832,7 +837,7 @@ python main.py --debug-audio
   `python -c "import sounddevice as sd; print(sd.query_devices())"`.
 - **TTS (Piper)** : tourne sur CPU par défaut (`tts.use_cuda: false`) —
   largement suffisant en pratique, et ça laisse ton GPU disponible pour
-  Whisper + Qwen2.5.
+  Whisper + Qwen3.5.
 - **Licence de Piper** : `OHF-Voice/piper1-gpl` est publié en **GPL-3.0**,
   comme ce projet (voir [LICENSE](LICENSE)) — pas de conflit de licence.
 - **Chemins de modèles** : `config.py` calcule les chemins vers `models/`

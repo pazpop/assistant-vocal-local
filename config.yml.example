@@ -62,7 +62,7 @@ stt:
 
 llm:
   # Modèle Ollama à utiliser (doit être déjà récupéré via `ollama pull`).
-  model: qwen2.5:7b
+  model: qwen3.5:9b
   # Durée pendant laquelle Ollama garde le modèle en VRAM après la dernière
   # question (défaut d'Ollama : 5 min ; ensuite la question suivante paie le
   # rechargement). "-1" = pour toujours.
