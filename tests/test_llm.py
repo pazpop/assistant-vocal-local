@@ -13,6 +13,7 @@ def _lm_factice() -> LanguageModel:
     lm.model = "test"
     lm._system_message = {"role": "system", "content": "sys"}
     lm.history = []
+    lm._question_ouverte = None
     return lm
 
 
@@ -161,6 +162,10 @@ OUTIL_ALLUMER = {
 }
 
 
+def _appels_du_llm(*appels):
+    return _json_du_llm(appels=[{"outil": nom, "arguments": arguments} for nom, arguments in appels])
+
+
 def _json_du_llm(**contenu):
     return {"message": _Message(content=json.dumps(contenu))}
 
@@ -171,7 +176,7 @@ def test_ask_tool_direct_relaie_le_resultat_sans_reformulation():
     appels, attentes = [], []
     lm = _lm_factice()
     lm.history = [{"role": "user", "content": "vieille question"}, {"role": "assistant", "content": "vieille réponse"}]
-    reponse_llm = _json_du_llm(outil="obtenir_date_heure", arguments={"ville": "Tokyo"})
+    reponse_llm = _appels_du_llm(("obtenir_date_heure", {"ville": "Tokyo"}))
 
     def executeur(nom, arguments):
         appels.append((nom, arguments))
@@ -198,7 +203,7 @@ def test_ask_tool_direct_relaie_le_resultat_sans_reformulation():
 def test_ask_tool_direct_reponse_illisible_appelle_l_outil_sans_argument():
     """JSON coupé ou vide : l'outil sans argument obligatoire répond quand même."""
     lm = _lm_factice()
-    for contenu in ("", '{"outil": "obt', "[]", '{"outil": "inconnu", "arguments": {}}'):
+    for contenu in ("", '{"appels": [{"out', "[]", '{"appels": []}', '{"appels": [{"outil": "inconnu", "arguments": {}}]}'):
         with patch("llm.ollama.chat", return_value={"message": _Message(content=contenu)}):
             assert list(lm.ask_tool_direct("on est quel jour ?", [OUTIL_HEURE], lambda n, a: f"{n} {a}")) == [
                 "obtenir_date_heure {}"
@@ -239,8 +244,8 @@ def test_ask_tool_direct_relaie_la_question_du_llm():
 
 def test_ask_tool_direct_demande_une_precision_si_l_argument_manque():
     for reponse_llm in (
-        _json_du_llm(outil="allumer", arguments={}),
-        _json_du_llm(outil="allumer", arguments={"entity_id": ""}),
+        _appels_du_llm(("allumer", {})),
+        _appels_du_llm(("allumer", {"entity_id": "light.salon"}), ("allumer", {"entity_id": ""})),
         _json_du_llm(question=""),
         {"message": _Message(content="C'est allumé.")},
     ):
@@ -251,3 +256,61 @@ def test_la_question_n_est_proposee_que_si_un_argument_est_obligatoire():
     """Sinon le LLM demanderait « dans quelle ville ? » au lieu de répondre."""
     assert "question" in json.dumps(_format_reponse([OUTIL_ALLUMER]))
     assert "question" not in json.dumps(_format_reponse([OUTIL_HEURE]))
+
+
+def test_ask_tool_direct_execute_plusieurs_appels():
+    """« Allume le salon et la cuisine »."""
+    reponse_llm = _appels_du_llm(("allumer", {"entity_id": "light.salon"}), ("allumer", {"entity_id": "light.cuisine"}))
+    with patch("llm.ollama.chat", return_value=reponse_llm):
+        fragments = list(
+            _lm_factice().ask_tool_direct(
+                "allume le salon et la cuisine", [OUTIL_ALLUMER], lambda n, a: f"{a['entity_id']} : allumé."
+            )
+        )
+    assert fragments == ["light.salon : allumé. light.cuisine : allumé."]
+
+
+def test_ask_tool_direct_ignore_une_liste_ajoutee_apres_une_action():
+    """Le LLM ajoute parfois « lister » pour vérifier : la réponse deviendrait une énumération."""
+    lister = {"type": "function", "function": {"name": "lister", "parameters": OUTIL_HEURE["function"]["parameters"]}}
+    reponse_llm = _appels_du_llm(("allumer", {"entity_id": "light.salon"}), ("lister", {}))
+    with patch("llm.ollama.chat", return_value=reponse_llm):
+        assert list(_lm_factice().ask_tool_direct("allume", [lister, OUTIL_ALLUMER], lambda n, a: n)) == ["allumer"]
+
+
+def _allumer_apres_question(suite: str, reponse_llm: dict, attente_s: float = 0) -> tuple[str, dict]:
+    """« Allume la lumière » -> « Quelle lampe ? » -> `suite`. Renvoie la
+    réponse et les paramètres du dernier appel au LLM."""
+    lm = _lm_factice()
+    executeur = lambda nom, arguments: f"{arguments['entity_id']} : allumé."  # noqa: E731
+    with (
+        patch("llm.ollama.chat", side_effect=[_json_du_llm(question="Quelle lampe ?"), reponse_llm, _flux({"content": "Toc toc."})]) as chat,
+        patch("llm.time.monotonic", side_effect=[0, attente_s, attente_s]),
+    ):
+        list(lm.ask_tool_direct("Allume la lumière", [OUTIL_ALLUMER], executeur))
+        reponse = "".join(lm.ask_with_tools(suite, tools=[], tool_executor=lambda n, a: ""))
+    return reponse, chat.call_args.kwargs
+
+
+def test_la_reponse_a_une_question_complete_la_demande():
+    """Sinon elle passe par le tool-calling libre, qui affirme sans agir."""
+    reponse, appel = _allumer_apres_question("Celle du salon", _appels_du_llm(("allumer", {"entity_id": "light.salon"})))
+    assert reponse == "light.salon : allumé."
+    assert appel["messages"][-1]["content"] == "Allume la lumière. Celle du salon"
+
+
+def test_changer_de_sujet_apres_une_question():
+    """Même question une seconde fois : la phrase n'y répondait pas."""
+    reponse, _ = _allumer_apres_question("Raconte une blague", _json_du_llm(question="Quelle lampe ?"))
+    assert reponse == "Toc toc."
+
+
+def test_une_question_ancienne_est_oubliee():
+    reponse, _ = _allumer_apres_question("Raconte une blague", _flux({"content": "Toc toc."}), attente_s=3600)
+    assert reponse == "Toc toc."
+
+
+def test_ask_with_tools_dit_le_resultat_si_le_llm_reste_muet():
+    flux = iter([_flux({"tool_calls": [_appel_outil()]}), _flux({"content": ""})])
+    with patch("llm.ollama.chat", side_effect=lambda **kw: next(flux)):
+        assert list(_lm_factice().ask_with_tools("météo ?", [{"x": 1}], lambda n, a: "Il pleut.")) == ["Il pleut."]

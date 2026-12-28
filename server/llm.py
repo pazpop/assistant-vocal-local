@@ -1,5 +1,6 @@
 """Module LLM utilisant Ollama comme serveur d'inférence local."""
 import json
+import time
 from typing import Callable, Iterator
 
 import ollama
@@ -11,11 +12,14 @@ from trigger import contient_une_phrase
 # Dite quand un argument obligatoire manque et que le LLM n'a pas posé de question.
 DEMANDE_DE_PRECISION = "Je n'ai pas bien compris. Peux-tu préciser ta demande ?"
 
+QUESTION_OUVERTE_S = 60  # au-delà, la phrase suivante est une nouvelle demande
+
 CONSIGNE_JSON = (
-    'Réponds uniquement par un objet JSON : {"outil": ..., "arguments": {...}} pour '
-    "appeler l'outil qui répond à la demande. Seulement s'il manque une information "
-    'indispensable : {"question": "..."}, une courte question à l\'utilisateur, en le '
-    "tutoyant. Outils :\n"
+    'Réponds uniquement par un objet JSON : {"appels": [{"outil": ..., "arguments": {...}}]} '
+    "pour appeler l'outil qui répond à la demande, une fois par appareil ou action "
+    "demandés. S'il manque une information indispensable, ou si plusieurs appareils "
+    'peuvent convenir sans savoir lequel : {"question": "..."}, une courte question à '
+    "l'utilisateur, en le tutoyant. Outils :\n"
 )
 
 
@@ -28,9 +32,9 @@ def _arguments_obligatoires(tools: list[dict], nom: str) -> list[str]:
 
 
 def _format_reponse(tools: list[dict]) -> dict:
-    """Schéma JSON imposé au LLM par Ollama : un appel à l'un des `tools`, ou
-    une question si un argument obligatoire peut manquer."""
-    choix = [
+    """Schéma JSON imposé au LLM par Ollama : un ou plusieurs appels aux
+    `tools`, ou une question si un argument obligatoire peut manquer."""
+    appels = [
         {
             "type": "object",
             "properties": {
@@ -40,6 +44,13 @@ def _format_reponse(tools: list[dict]) -> dict:
             "required": ["outil", "arguments"],
         }
         for outil in tools
+    ]
+    choix = [
+        {
+            "type": "object",
+            "properties": {"appels": {"type": "array", "items": {"anyOf": appels}, "minItems": 1}},
+            "required": ["appels"],
+        }
     ]
     if any(outil["function"]["parameters"].get("required") for outil in tools):
         choix.append(
@@ -69,6 +80,10 @@ class LanguageModel:
         # session uniquement (voir oublier_tout) — pas de persistance sur
         # disque : à chaque lancement, Jarvis repart sans historique.
         self.history: list[dict] = []
+
+        # (demande, outils, exécuteur, question posée, instant) si Jarvis vient
+        # de demander une précision, voir _completer_la_demande.
+        self._question_ouverte: tuple | None = None
 
     def _messages_completes(self, question: str) -> list[dict]:
         return [self._system_message] + self.history + [{"role": "user", "content": question}]
@@ -107,8 +122,14 @@ class LanguageModel:
 
         Pour un outil dont le résultat est déjà une phrase prête à être dite,
         voir `ask_tool_direct` : plus fiable et plus rapide."""
+        suite = self._completer_la_demande(question, on_tool_call)
+        if suite is not None:
+            yield suite
+            return
+
         messages = self._messages_completes(question)
         accuse_donne = False
+        resultats: list[str] = []
 
         for _ in range(max_rounds):
             fragments: list[str] = []
@@ -125,6 +146,9 @@ class LanguageModel:
                 tool_calls.extend(message.get("tool_calls") or [])
 
             if not tool_calls:
+                if not "".join(fragments).strip():  # muet, souvent après un outil
+                    fragments = [" ".join(resultats) or DEMANDE_DE_PRECISION]
+                    yield fragments[0]
                 self._enregistrer_echange(question, "".join(fragments))
                 return
 
@@ -137,8 +161,8 @@ class LanguageModel:
             )
             for call in tool_calls:
                 nom = call["function"]["name"]
-                resultat = tool_executor(nom, call["function"]["arguments"])
-                messages.append({"role": "tool", "tool_name": nom, "content": str(resultat)})
+                resultats.append(str(tool_executor(nom, call["function"]["arguments"])))
+                messages.append({"role": "tool", "tool_name": nom, "content": resultats[-1]})
 
         # max_rounds atteint sans réponse finale (le LLM n'a fait qu'appeler
         # des outils) : on lui redemande une conclusion, sans nouvel outil.
@@ -160,7 +184,8 @@ class LanguageModel:
         tool_executor: Callable[[str, dict], str],
         on_tool_call: Callable[[], None] | None = None,
     ) -> Iterator[str]:
-        """Comme ask_with_tools, mais pour un outil dont le résultat est déjà une phrase prête à être dite (météo, date/heure, minuteur...) :
+        """Comme ask_with_tools, mais pour un outil dont le résultat est
+        déjà une phrase prête à être dite (météo, date/heure, minuteur...) :
         on s'arrête après l'appel d'outil, sans redemander au LLM de la
         reformuler. Sinon un petit modèle invente parfois un gabarit non rempli
         ("[jour], [mois]") ou bascule en anglais.
@@ -176,25 +201,64 @@ class LanguageModel:
         un petit modèle répond "de mémoire" au lieu de rappeler l'outil (valeur
         périmée, ou confirmation d'action jamais exécutée). Le tour reste
         mémorisé pour la suite (voir _enregistrer_echange)."""
-        sans_parametre = not tools[0]["function"]["parameters"]["properties"]
-        choix = {} if sans_parametre else self._choisir_outil(question, tools)
-        nom, arguments = tools[0]["function"]["name"], {}
-        if choix.get("outil") in [outil["function"]["name"] for outil in tools]:
-            nom, arguments = choix["outil"], choix.get("arguments") or {}
-
-        if "question" in choix or any(
-            arguments.get(cle) in (None, "") for cle in _arguments_obligatoires(tools, nom)
-        ):
-            reponse = choix.get("question") or DEMANDE_DE_PRECISION
-        else:
-            if on_tool_call is not None:
-                on_tool_call()
-            reponse = str(tool_executor(nom, arguments))
+        reponse = self._executer_direct(question, tools, tool_executor, on_tool_call)
+        self._clore_direct(question, question, tools, tool_executor, reponse)
         yield reponse
+
+    def _completer_la_demande(self, question: str, on_tool_call: Callable[[], None] | None) -> str | None:
+        """Réponse à la question que Jarvis vient de poser (« Allume la
+        lumière » - « Quelle lampe ? » - « Celle du salon ») : on rejoue la
+        demande complétée. None s'il n'y en a pas, ou si la même question
+        revient (l'utilisateur a changé de sujet)."""
+        ouverte, self._question_ouverte = self._question_ouverte, None
+        if ouverte is None:
+            return None
+        demande, tools, tool_executor, question_posee, instant = ouverte
+        if time.monotonic() - instant > QUESTION_OUVERTE_S:
+            return None
+        complete = f"{demande.rstrip(' .')}. {question}"
+        reponse = self._executer_direct(complete, tools, tool_executor, on_tool_call)
+        if reponse == question_posee:
+            return None
+        self._clore_direct(question, complete, tools, tool_executor, reponse)
+        return reponse
+
+    def _clore_direct(self, question: str, demande: str, tools, tool_executor, reponse: str) -> None:
+        self._question_ouverte = (
+            (demande, tools, tool_executor, reponse, time.monotonic()) if reponse.endswith("?") else None
+        )
         self._enregistrer_echange(question, reponse)
 
+    def _executer_direct(
+        self,
+        question: str,
+        tools: list[dict],
+        tool_executor: Callable[[str, dict], str],
+        on_tool_call: Callable[[], None] | None,
+    ) -> str:
+        sans_parametre = not tools[0]["function"]["parameters"]["properties"]
+        choix = {} if sans_parametre else self._choisir_outil(question, tools)
+        noms = [outil["function"]["name"] for outil in tools]
+        appels = [
+            (appel["outil"], appel.get("arguments") or {})
+            for appel in choix.get("appels", [])
+            if appel.get("outil") in noms
+        ] or [(noms[0], {})]
+        # Le premier outil consulte sans rien changer : inutile après une action.
+        appels = [appel for appel in appels if appel[0] != noms[0]] or appels
+
+        if "question" in choix or any(
+            arguments.get(cle) in (None, "")
+            for nom, arguments in appels
+            for cle in _arguments_obligatoires(tools, nom)
+        ):
+            return choix.get("question") or DEMANDE_DE_PRECISION
+        if on_tool_call is not None:
+            on_tool_call()
+        return " ".join(str(tool_executor(nom, arguments)) for nom, arguments in appels)
+
     def _choisir_outil(self, question: str, tools: list[dict]) -> dict:
-        """{"outil", "arguments"} ou {"question"} ; {} si la réponse est illisible."""
+        """{"appels": [...]} ou {"question": ...} ; {} si la réponse est illisible."""
         consigne = CONSIGNE_JSON + json.dumps([outil["function"] for outil in tools], ensure_ascii=False)
         reponse = ollama.chat(
             model=self.model,
@@ -224,4 +288,5 @@ class LanguageModel:
         les autres réponses : l'effacement a lieu à sa lecture, donc sous le
         verrou de conversation (voir main.sous_verrou)."""
         self.history = []
+        self._question_ouverte = None
         yield config.MEMORY_RESET_CONFIRMATION
