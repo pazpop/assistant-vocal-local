@@ -1,4 +1,5 @@
 """Module LLM utilisant Ollama comme serveur d'inférence local."""
+import re
 from typing import Callable, Iterator
 
 import ollama
@@ -9,6 +10,8 @@ from trigger import contient_une_phrase
 
 # Dite quand un argument obligatoire manque et que le LLM n'a pas posé de question.
 DEMANDE_DE_PRECISION = "Je n'ai pas bien compris. Peux-tu préciser ta demande ?"
+# Une seule phrase, interrogative : « Je l'allume ! Autre chose ? » affirme une action jamais faite.
+_QUESTION_SEULE = re.compile(r"[^.!?\n]+\?")
 
 
 def _arguments_obligatoires(tools: list[dict], nom: str) -> list[str]:
@@ -142,8 +145,8 @@ class LanguageModel:
         appeler l'outil, ce texte est ignoré (hallucination) et le premier
         outil de `tools` est appelé sans argument. S'il manque alors un
         argument obligatoire, rien n'est exécuté : on relaie la question du
-        LLM (« Quelle lampe ? »), ou DEMANDE_DE_PRECISION s'il a affirmé
-        quelque chose (« C'est allumé » serait faux).
+        LLM (« Quelle lampe ? »), ou DEMANDE_DE_PRECISION s'il a dit autre
+        chose (« C'est allumé » serait faux).
 
         Jamais d'historique envoyé au modèle : sur une question de suivi,
         qwen2.5:7b répond "de mémoire" au lieu de rappeler l'outil (valeur
@@ -169,7 +172,7 @@ class LanguageModel:
             for call in tool_calls
             for argument in _arguments_obligatoires(tools, call["function"]["name"])
         ):
-            reponse = texte_llm if texte_llm.endswith("?") else DEMANDE_DE_PRECISION
+            reponse = texte_llm if _QUESTION_SEULE.fullmatch(texte_llm) else DEMANDE_DE_PRECISION
             yield reponse
             self._enregistrer_echange(question, reponse)
             return

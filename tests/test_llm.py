@@ -275,7 +275,8 @@ def test_ask_tool_direct_relaie_la_question_du_llm_si_l_argument_manque():
 
 def test_ask_tool_direct_ne_relaie_jamais_une_fausse_confirmation():
     """Sans appel d'outil, « C'est allumé » est inventé : rien n'a été fait."""
-    assert _reponse_a_allume_la_lumiere({"content": "C'est allumé."}) == DEMANDE_DE_PRECISION
+    for texte in ("C'est allumé.", "Je rallume la lampe ! Tu préfères plus clair ?"):
+        assert _reponse_a_allume_la_lumiere({"content": texte}) == DEMANDE_DE_PRECISION
 
 
 def test_ask_tool_direct_demande_une_precision_si_l_appel_est_incomplet():
