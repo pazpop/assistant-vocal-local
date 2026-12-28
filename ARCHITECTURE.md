@@ -435,6 +435,9 @@ HA, ce chemin continue de fonctionner en parallèle, indépendamment de Jarvis.
 le LLM — un peu moins naturel, mais toujours fidèle à ce qui s'est vraiment
 passé.
 
+Demande trop vague (« allume la lumière » avec plusieurs lampes) : rien n'est
+exécuté, Jarvis demande une précision (« Quelle lampe ? »).
+
 Home Assistant répond 200 même pour un `entity_id` inexistant : dans ce cas
 (liste de changements vide), Jarvis vérifie l'entité et dit « Je ne trouve
 pas l'appareil … » plutôt que de confirmer une action sans effet.

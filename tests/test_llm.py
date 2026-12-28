@@ -2,7 +2,7 @@
 avec ollama.chat entièrement mocké (aucun appel réseau ni serveur Ollama requis)."""
 from unittest.mock import patch
 
-from llm import LanguageModel, demande_de_reset
+from llm import DEMANDE_DE_PRECISION, LanguageModel, demande_de_reset
 
 
 def _lm_factice() -> LanguageModel:
@@ -240,3 +240,45 @@ def test_ask_tool_direct_sans_parametre_n_appelle_pas_le_llm():
     assert fragments == ["Aucune."]
     mock_chat.assert_not_called()
     assert lm.history[-1] == {"role": "assistant", "content": "Aucune."}
+
+
+OUTIL_ALLUMER = {
+    "type": "function",
+    "function": {
+        "name": "allumer",
+        "parameters": {
+            "type": "object",
+            "properties": {"entity_id": {"type": "string"}},
+            "required": ["entity_id"],
+        },
+    },
+}
+
+
+def _reponse_a_allume_la_lumiere(message: dict) -> str:
+    """Ce que Jarvis dit quand le LLM répond `message` sans l'argument
+    obligatoire ; l'outil ne doit jamais être exécuté."""
+
+    def executeur(nom, arguments):
+        raise AssertionError("outil exécuté sans son argument obligatoire")
+
+    lm = _lm_factice()
+    with patch("llm.ollama.chat", return_value={"message": _Message(**message)}):
+        reponse = "".join(lm.ask_tool_direct("allume la lumière", [OUTIL_ALLUMER], executeur))
+    assert lm.history[-1] == {"role": "assistant", "content": reponse}
+    return reponse
+
+
+def test_ask_tool_direct_relaie_la_question_du_llm_si_l_argument_manque():
+    assert _reponse_a_allume_la_lumiere({"content": "Quelle lampe ?"}) == "Quelle lampe ?"
+
+
+def test_ask_tool_direct_ne_relaie_jamais_une_fausse_confirmation():
+    """Sans appel d'outil, « C'est allumé » est inventé : rien n'a été fait."""
+    assert _reponse_a_allume_la_lumiere({"content": "C'est allumé."}) == DEMANDE_DE_PRECISION
+
+
+def test_ask_tool_direct_demande_une_precision_si_l_appel_est_incomplet():
+    for arguments in ({}, {"entity_id": ""}):
+        appel = {"function": {"name": "allumer", "arguments": arguments}}
+        assert _reponse_a_allume_la_lumiere({"tool_calls": [appel]}) == DEMANDE_DE_PRECISION

@@ -7,6 +7,18 @@ import config
 from trigger import contient_une_phrase
 
 
+# Dite quand un argument obligatoire manque et que le LLM n'a pas posé de question.
+DEMANDE_DE_PRECISION = "Je n'ai pas bien compris. Peux-tu préciser ta demande ?"
+
+
+def _arguments_obligatoires(tools: list[dict], nom: str) -> list[str]:
+    for outil in tools:
+        fonction = outil.get("function", {})
+        if fonction.get("name") == nom:
+            return fonction.get("parameters", {}).get("required", [])
+    return []
+
+
 def demande_de_reset(texte: str) -> bool:
     """Détecte si une phrase transcrite demande de réinitialiser l'historique
     de conversation en cours (ex: "oublie tout")."""
@@ -127,9 +139,11 @@ class LanguageModel:
 
         Le LLM ne sert qu'à extraire les arguments (et n'est même pas appelé
         pour un outil sans paramètre) : s'il répond en texte libre sans
-        appeler l'outil, ce texte est ignoré (hallucination) et l'outil est
-        appelé sans argument. `tools` ne contient donc qu'un
-        seul outil, dont l'exécuteur gère proprement un argument manquant.
+        appeler l'outil, ce texte est ignoré (hallucination) et le premier
+        outil de `tools` est appelé sans argument. S'il manque alors un
+        argument obligatoire, rien n'est exécuté : on relaie la question du
+        LLM (« Quelle lampe ? »), ou DEMANDE_DE_PRECISION s'il a affirmé
+        quelque chose (« C'est allumé » serait faux).
 
         Jamais d'historique envoyé au modèle : sur une question de suivi,
         qwen2.5:7b répond "de mémoire" au lieu de rappeler l'outil (valeur
@@ -138,6 +152,7 @@ class LanguageModel:
         def appel_sans_argument() -> list[dict]:
             return [{"function": {"name": tools[0]["function"]["name"], "arguments": {}}}]
 
+        texte_llm = ""
         if tools[0].get("function", {}).get("parameters", {}).get("properties") == {}:
             # Aucun paramètre à extraire : le LLM n'aurait rien à décider.
             tool_calls = appel_sans_argument()
@@ -146,7 +161,18 @@ class LanguageModel:
             response = ollama.chat(
                 model=self.model, messages=messages, tools=tools, keep_alive=config.LLM_KEEP_ALIVE
             )
+            texte_llm = (response["message"].get("content") or "").strip()
             tool_calls = response["message"].get("tool_calls") or appel_sans_argument()
+
+        if any(
+            call["function"]["arguments"].get(argument) in (None, "")
+            for call in tool_calls
+            for argument in _arguments_obligatoires(tools, call["function"]["name"])
+        ):
+            reponse = texte_llm if texte_llm.endswith("?") else DEMANDE_DE_PRECISION
+            yield reponse
+            self._enregistrer_echange(question, reponse)
+            return
 
         if on_tool_call is not None:
             on_tool_call()
