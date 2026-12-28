@@ -25,7 +25,7 @@ amélioration.
 Mot-clé "Hey Jarvis" · conversation continue · transcription GPU
 (faster-whisper) · LLM local (Ollama) · synthèse vocale (Piper) · domotique
 (Home Assistant) · météo + alertes météo (Open-Meteo, Environnement Canada)
-· prévisions (demain, après-demain) · minuteurs · date/heure · satellites
+· prévisions (demain, après-demain) · minuteurs · réveils et rappels · date/heure · satellites
 Raspberry Pi (micro + haut-parleur dans d'autres pièces) · panneau de
 ressources local · interface web de conversation façon ChatGPT (Open WebUI,
 optionnelle).

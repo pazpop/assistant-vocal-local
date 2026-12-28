@@ -132,6 +132,11 @@ class BoiteNotifications:
                 (time.monotonic(), trame)
             )
 
+    def en_attente(self, zone: str) -> bool:
+        """Vrai si le satellite n'a pas encore récupéré son dernier son."""
+        with self._verrou:
+            return bool(self._par_zone.get(zone))
+
     def retirer(self, zone: str) -> bytes:
         """Toutes les trames en attente pour `zone` (b"" s'il n'y en a pas)."""
         with self._verrou:

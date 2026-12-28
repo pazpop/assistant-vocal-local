@@ -236,3 +236,13 @@ def test_boite_notifications_abandonne_les_sons_perimes():
         boite.deposer("z", np.zeros(4, dtype=np.float32), 16000)
     with patch("satellite_api.time.monotonic", return_value=1000.0 + satellite_api.NOTIFICATION_VALIDITE_S + 1):
         assert boite.retirer("z") == b""
+
+
+def test_boite_notifications_dit_si_un_son_attend():
+    """Une sonnerie répétée ne s'empile pas si le satellite est éteint."""
+    boite = BoiteNotifications()
+    assert not boite.en_attente("cuisine")
+    boite.deposer("cuisine", np.zeros(10, dtype=np.float32), 16000)
+    assert boite.en_attente("cuisine")
+    boite.retirer("cuisine")
+    assert not boite.en_attente("cuisine")

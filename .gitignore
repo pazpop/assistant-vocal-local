@@ -16,6 +16,9 @@ openwebui/data/
 # jamais commitée. Seul config.yml.example (le modèle) est versionné.
 config.yml
 
+# Réveils et rappels enregistrés (données personnelles)
+donnees/
+
 # Modèles téléchargés (gros fichiers binaires, se retéléchargent facilement)
 # On garde les dossiers et leur README grâce aux .gitkeep, mais pas leur contenu.
 models/**/*.onnx

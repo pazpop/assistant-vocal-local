@@ -4,6 +4,7 @@ outils disponibles) — le découpage en phrases, lui, est dans test_phrases.py.
 from unittest.mock import Mock, patch
 
 import config
+from alarmes_outils import ALARMES_TOOLS
 from llm import LanguageModel
 from main import (
     AU_REVOIR,
@@ -163,3 +164,14 @@ def test_merci_depuis_un_satellite_ne_passe_pas_par_le_llm():
     llm = Mock()
     assert list(repondre_satellite("Merci, bonne nuit", llm, [], [], lambda nom, arguments: "")) == [AU_REVOIR]
     assert not llm.mock_calls
+
+
+def test_rappel_passe_avant_la_domotique_et_la_meteo():
+    """« Rappelle-moi d'éteindre la lumière à 22 h » ne doit rien éteindre."""
+    alarmes = Mock()
+    routes = construire_routes_directes(Mock(), Mock(), Mock(), Mock(), origine="salon", alarmes=alarmes)
+    for question in ("Rappelle-moi d'éteindre la lumière à 22 heures", "Rappelle-moi demain de regarder la météo"):
+        outils, executeur = next((o, e) for matcher, e in routes if (o := matcher(question)) is not None)
+        assert outils == ALARMES_TOOLS
+        executeur("lister_alarmes", {})
+        alarmes.executer_outil.assert_called_with("lister_alarmes", {}, origine="salon")

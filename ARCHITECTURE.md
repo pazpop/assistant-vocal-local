@@ -22,6 +22,7 @@ module. Pour l'installation et le démarrage rapide, voir le
 - [Alertes météo](#alertes-météo)
 - [Date et heure](#date-et-heure)
 - [Minuteurs](#minuteurs)
+- [Réveils et rappels](#réveils-et-rappels)
 - [Panneau de ressources](#panneau-de-ressources)
 - [API satellite](#api-satellite)
 - [Calibrer le micro (`--debug-audio`)](#calibrer-le-micro---debug-audio)
@@ -74,6 +75,7 @@ flowchart LR
 | Météo | [Open-Meteo](#météo) (API gratuite) | Conditions actuelles et prévision (demain, après-demain) |
 | Alertes météo | [Environnement Canada](#alertes-météo) (flux Atom) | Avertissements publics, sur demande ou proactifs |
 | Minuteur | [`threading.Timer`](#minuteurs) (bibliothèque standard) | Minuteurs vocaux, sonnerie + annonce à l'expiration |
+| Réveils et rappels | [`alarmes.py`](#réveils-et-rappels) (bibliothèque standard) | Enregistrés sur disque, sonnerie répétée jusqu'au mot-clé |
 | Historique | `LanguageModel.history` (RAM, en process) | Contexte de la conversation en cours, jamais persisté |
 | Panneau de ressources | `http.server` (bibliothèque standard) | Suivi CPU/RAM/VRAM/latences, `127.0.0.1` uniquement |
 | Open WebUI | [Open WebUI](#open-webui) (optionnel, lancé par `launch.py`) | Interface web de conversation par-dessus Ollama, indépendante de Jarvis |
@@ -136,7 +138,7 @@ flowchart LR
   aucune trace de tes conversations ne persiste une fois l'assistant arrêté.
 - **Pipeline séquentiel, sans interruption en cours de réponse** : le micro
   n'écoute pas pendant que Jarvis parle — il faut attendre la fin de sa
-  réponse pour reparler (y compris pour dire "merci Jarvis"). Interrompre
+  réponse pour reparler (y compris pour dire "merci"). Interrompre
   proprement demanderait d'écouter en continu tout en annulant le flux audio
   et l'appel LLM en cours : une vraie source de bugs de synchronisation.
   Limitation connue, pas un oubli.
@@ -170,6 +172,9 @@ assistant-vocal-local/
 │   ├── weather.py             # Météo actuelle et prévisions via Open-Meteo (sans clé API)
 │   ├── weather_alerts.py       # Alertes météo (flux Atom Environnement Canada)
 │   ├── timer.py                 # Minuteurs vocaux (threading.Timer + carillon)
+│   ├── alarmes.py                # Réveils et rappels : enregistrement et sonnerie
+│   ├── alarmes_outils.py           # Leurs outils LLM et mots-clés
+│   ├── echeances.py                # Calcul et énoncé de leurs dates
 │   ├── date_time.py               # Date et heure actuelles (calcul local)
 │   ├── tts.py                       # Synthèse vocale (Piper)
 │   ├── home_assistant.py           # Client domotique local + outils LLM
@@ -227,7 +232,7 @@ Le prompt système du LLM ne décrit que les modules actifs : une capacité
 désactivée n'y est jamais annoncée, pour que le LLM dise « pas disponible »
 plutôt que d'inventer une réponse (une météo, par exemple).
 
-`timer.py`/`date_time.py` n'ont pas cette clé : ce sont des fonctionnalités
+`timer.py`, `alarmes.py` et `date_time.py` n'ont pas cette clé : ce sont des fonctionnalités
 cœur (bibliothèque standard uniquement, aucun mode d'échec), toujours
 actives.
 
@@ -442,7 +447,9 @@ Avec l'appel d'outils habituel, qwen3.5:9b dit souvent « c'est fait » sans
 rien appeler.
 
 Demande trop vague (« allume la lumière » avec plusieurs lampes) : rien n'est
-exécuté, Jarvis demande une précision (« Quelle lampe ? »).
+exécuté, Jarvis demande une précision (« Quelle lampe ? »). Ta réponse dans la
+minute (« celle du salon ») complète la demande ; si tu changes de sujet, il
+passe à autre chose.
 
 Home Assistant répond 200 même si rien n'a changé : Jarvis relit donc l'état
 de l'appareil pendant 3 secondes au plus et ne dit « allumé » que s'il l'est.
@@ -526,6 +533,7 @@ uniquement là :
 
 - **Rien n'est écrit sur disque.** Aucun fichier, aucune base de données :
   pas de trace de ta conversation qui persiste une fois l'assistant arrêté.
+  Seuls les [réveils et rappels](#réveils-et-rappels) sont enregistrés.
 - **Rien ne part sur Internet.** Cet historique n'est envoyé qu'à Ollama, en
   local sur ce PC (`http://localhost:11434`) — jamais à un service cloud ni
   à un tiers. Les seuls appels réseau sortants du projet sont ceux,
@@ -692,6 +700,35 @@ le minuteur sonne pendant que *toi* tu parles, rien ne retient le carillon :
 il peut être capté par le micro en même temps que ta voix, comme pour la
 salutation du mot-clé (voir [Conversation continue](#conversation-continue)).
 
+## Réveils et rappels
+
+```
+Toi    : Réveille-moi à 6 heures 45 en semaine.
+Jarvis : Réveil réglé en semaine à 6 heures 45.
+Toi    : Rappelle-moi dans 20 minutes de sortir le gâteau.
+Jarvis : C'est noté, rappel aujourd'hui à 16 heures 20 : sortir le gâteau.
+Toi    : Quels sont mes rappels ?
+Toi    : Annule le rappel du gâteau.
+```
+
+- **Quand** : une heure (la prochaine fois qu'elle arrive), un jour, une date,
+  un délai (« dans 2 heures », 7 jours au plus), ou une répétition (tous les
+  jours, en semaine, le week-end, tous les lundis).
+- **Le LLM recopie, le code calcule** (`echeances.py`) : la date est redite à
+  voix haute, pour entendre tout de suite une erreur.
+- **Sonnerie** : carillon et message, répétés toutes les 5 secondes environ
+  pendant 5 minutes (réveil) ou 1 minute (rappel). « Hey Jarvis » l'arrête. Sur
+  un satellite, il faut ajouter un mot (« Hey Jarvis, stop ») : le serveur ne
+  sait rien tant qu'aucune question ne lui parvient.
+- **Où** : sur l'appareil qui l'a demandé, comme un minuteur.
+- **PC éteint** : un rappel manqué est annoncé au démarrage ; un réveil ne sonne
+  plus après 15 minutes de retard. Le PC doit être allumé, pas en veille.
+- **Annuler** : si plusieurs correspondent, Jarvis demande lequel.
+
+Enregistrés dans `donnees/alarmes.json` (ignoré par Git, texte des rappels en
+clair). Fichier illisible : il est renommé `alarmes.illisible` et Jarvis repart
+à vide.
+
 ## Panneau de ressources
 
 Au démarrage, l'assistant affiche l'URL d'une petite page locale (ex:
@@ -838,6 +875,10 @@ python main.py --debug-audio
 - **TTS (Piper)** : tourne sur CPU par défaut (`tts.use_cuda: false`) —
   largement suffisant en pratique, et ça laisse ton GPU disponible pour
   Whisper + Qwen3.5.
+- **Mémoire GPU** : `qwen3.5:9b` occupe environ 5,8 Go, auxquels s'ajoutent
+  Whisper et Windows. Sur une carte de 10 Go, si les réponses ralentissent,
+  `ollama ps` montre si une partie du modèle est passée sur le CPU ; essaie
+  alors `stt.compute_type: int8_float16`.
 - **Licence de Piper** : `OHF-Voice/piper1-gpl` est publié en **GPL-3.0**,
   comme ce projet (voir [LICENSE](LICENSE)) — pas de conflit de licence.
 - **Chemins de modèles** : `config.py` calcule les chemins vers `models/`

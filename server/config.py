@@ -150,6 +150,11 @@ LLM_PROMPT_MINUTEUR = (
     "de 5 minutes\", \"minuteur de 30 secondes pour les pâtes\"). Convertis "
     "toujours la durée demandée en secondes."
 )
+LLM_PROMPT_ALARMES = (
+    "Tu peux programmer, lister et supprimer des réveils et des rappels via les "
+    "outils fournis (ex: \"réveille-moi à 7 heures\", \"rappelle-moi dans 20 "
+    "minutes de sortir le gâteau\")."
+)
 LLM_PROMPT_DATE_HEURE = (
     "Tu peux donner la date et l'heure actuelles via l'outil fourni, si on te "
     "le demande (ex: \"quelle heure est-il\", \"on est quel jour ?\")."

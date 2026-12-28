@@ -29,6 +29,8 @@ import config
 import dashboard
 import date_time
 import satellite_api
+from alarmes import GestionnaireAlarmes
+from alarmes_outils import ALARMES_TOOLS, demande_alarme
 from audio_io import play_audio, record_until_silence
 from date_time import DATE_TIME_TOOLS, demande_date_heure
 from fin_conversation import AU_REVOIR, demande_fin_conversation
@@ -117,7 +119,7 @@ def construire_system_prompt(
         sections.append(config.LLM_PROMPT_METEO)
     if alertes_client is not None:
         sections.append(config.LLM_PROMPT_ALERTES)
-    sections += [config.LLM_PROMPT_MINUTEUR, config.LLM_PROMPT_DATE_HEURE]
+    sections += [config.LLM_PROMPT_MINUTEUR, config.LLM_PROMPT_ALARMES, config.LLM_PROMPT_DATE_HEURE]
     return "\n\n".join(sections)
 
 
@@ -127,6 +129,7 @@ def construire_routes_directes(
     timer_manager: TimerManager,
     alertes_client: AlertesMeteoClient | None,
     origine: str | None = None,
+    alarmes: GestionnaireAlarmes | None = None,
 ) -> list[tuple[Callable[[str], list[dict] | None], Callable[[str, dict], str]]]:
     """Construit, dans l'ordre de priorité, les routes vers llm.ask_tool_direct
     (réponse déterministe pour un outil dont le résultat est déjà une phrase
@@ -134,13 +137,17 @@ def construire_routes_directes(
     (matcher, tool_executor) où matcher(question) renvoie les outils à
     utiliser si la question correspond, sinon None.
 
-    L'ordre compte : les alertes météo doivent être vérifiées avant la météo,
+    L'ordre compte : les rappels passent avant tout (« rappelle-moi d'éteindre
+    la lumière » ne doit rien éteindre), et les alertes météo doivent être vérifiées avant la météo,
     car "alerte météo" contient le mot "météo", qui matcherait sinon en
     premier. Ajouter une future intégration revient à ajouter une entrée ici,
     dans construire_outils, et son propre `demande_X` dans son module.
 
     `origine` : zone du satellite qui parle (None = ce PC), pour que ses
-    minuteurs sonnent chez lui."""
+    minuteurs et alarmes sonnent chez lui."""
+
+    def route_alarme(question: str) -> list[dict] | None:
+        return ALARMES_TOOLS if demande_alarme(question) else None
 
     def route_alerte(question: str) -> list[dict] | None:
         return ALERT_TOOLS if demande_alerte(question) else None
@@ -161,6 +168,8 @@ def construire_routes_directes(
         return [outil for outil in HA_TOOLS if outil["function"]["name"] == action]
 
     routes: list[tuple[Callable[[str], list[dict] | None], Callable[[str, dict], str]]] = []
+    if alarmes is not None:
+        routes.append((route_alarme, functools.partial(alarmes.executer_outil, origine=origine)))
     if alertes_client is not None:
         routes.append((route_alerte, alertes_client.executer_outil))
     if weather_client is not None:
@@ -178,6 +187,7 @@ def construire_outils(
     timer_manager: TimerManager,
     alertes_client: AlertesMeteoClient | None,
     origine: str | None = None,
+    alarmes: GestionnaireAlarmes | None = None,
 ) -> tuple[list[dict], Callable[[str, dict], str]]:
     """Combine les outils disponibles (domotique + météo + alertes + minuteur
     + date/heure) et construit le dispatcher unique à passer à
@@ -189,6 +199,8 @@ def construire_outils(
         (list(TIMER_TOOLS), functools.partial(timer_manager.executer_outil, origine=origine)),
         (list(DATE_TIME_TOOLS), date_time.executer_outil),
     ]
+    if alarmes is not None:
+        sources.append((ALARMES_TOOLS, functools.partial(alarmes.executer_outil, origine=origine)))
     if ha_client is not None:
         sources.append((HA_TOOLS, ha_client.executer_outil))
     if weather_client is not None:
@@ -310,11 +322,10 @@ def main() -> None:
     boite_notifications = satellite_api.BoiteNotifications()
     sonnerie_audio = generer_sonnerie(tts.sample_rate)
 
-    def annoncer_fin_minuteur(label: str, origine: str | None) -> None:
-        """Appelé dans le thread du minuteur : sonne sur ce PC (play_audio
-        sérialise avec les réponses en cours) ou, si un satellite l'a demandé,
-        dépose le son dans sa boîte (il vient le chercher, voir satellite_api)."""
-        message = f"Le minuteur {label} est terminé." if label else "Le minuteur est terminé."
+    def sonner(message: str, origine: str | None) -> None:
+        """Carillon puis `message`, sur ce PC (play_audio sérialise avec les
+        réponses en cours) ou, si un satellite l'a demandé, dans sa boîte (il
+        vient le chercher, voir satellite_api)."""
         audio = np.concatenate([sonnerie_audio, tts.synthesize(message)])
         if origine is None:
             print(f"\n🔔 Jarvis  : {message}\n")
@@ -323,15 +334,25 @@ def main() -> None:
             print(f"\n🔔 Jarvis ({origine}) : {message}\n")
             boite_notifications.deposer(origine, audio, tts.sample_rate)
 
+    def annoncer_fin_minuteur(label: str, origine: str | None) -> None:
+        sonner(f"Le minuteur {label} est terminé." if label else "Le minuteur est terminé.", origine)
+
+    def annoncer_alarme(message: str, origine: str | None) -> None:
+        """Répétée tant qu'on n'y répond pas : ne pas empiler si le satellite est éteint."""
+        if origine is None or not boite_notifications.en_attente(origine):
+            sonner(message, origine)
+
     timer_manager = TimerManager(on_expire=annoncer_fin_minuteur)
+    alarmes = GestionnaireAlarmes(annoncer_alarme, config.BASE_DIR / "donnees" / "alarmes.json")
+    alarmes.demarrer()
 
     def construire_pile(origine: str | None):
         """Routes directes + outils du LLM, liés à l'appareil qui parle."""
         routes = construire_routes_directes(
-            ha_client, weather_client, timer_manager, alertes_client, origine
+            ha_client, weather_client, timer_manager, alertes_client, origine, alarmes
         )
         outils, executeur = construire_outils(
-            ha_client, weather_client, timer_manager, alertes_client, origine
+            ha_client, weather_client, timer_manager, alertes_client, origine, alarmes
         )
         return routes, outils, executeur
 
@@ -360,6 +381,7 @@ def main() -> None:
     def repondre_flux(question: str, zone: str) -> Iterator[str]:
         """Passée à satellite_api.demarrer : la réponse du LLM, phrase par
         phrase ; la synthèse et l'envoi sont gérés côté satellite_api."""
+        alarmes.arreter_sonnerie(zone)
         routes, outils, executeur = construire_pile(zone)
         return sous_verrou(
             verrou_conversation, repondre_satellite(question, llm, routes, outils, executeur)
@@ -402,6 +424,7 @@ def main() -> None:
     while True:
         try:
             detector.wait_for_wakeword(debug=args.debug_audio)
+            alarmes.arreter_sonnerie(None)
             print("🎤 Mot-clé détecté, je t'écoute...")
 
             # L'enregistrement démarre tout de suite, en parallèle de la
@@ -436,6 +459,7 @@ def main() -> None:
 
                 t0 = time.time()
                 question = stt.transcribe(audio)
+                alarmes.arreter_sonnerie(None)  # a pu sonner pendant la conversation
                 dt_stt = time.time() - t0
                 if question and contient_une_phrase(question, ("abracadabra",)):
                     # Easter egg : déclenche volontairement le comportement
