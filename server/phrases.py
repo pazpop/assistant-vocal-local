@@ -13,6 +13,7 @@ FIN_DE_PHRASE = re.compile(r"([^.!?]*[.!?]+)")
 _LIEN = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 _TITRE_OU_PUCE = re.compile(r"^[ \t]*(?:#{1,6}|[-*+])[ \t]+", re.MULTILINE)
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\u20E3]+")
+_BALISE_REFLEXION = re.compile(r"</?think>")  # qwen3.5 en laisse parfois échapper une
 _SOULIGNE = re.compile(r"(?<!\w)_+([^_\n]+)_+(?!\w)")
 
 
@@ -20,6 +21,7 @@ def nettoyer_pour_la_voix(texte: str) -> str:
     """Retire la mise en forme Markdown que le LLM ajoute parfois (**gras**,
     *italique*, `code`, titres, puces, liens) et ses émojis : Piper les lirait
     à voix haute (« astérisque astérisque », « étoile brillante »)."""
+    texte = _BALISE_REFLEXION.sub("", texte)
     texte = _EMOJI.sub("", texte)
     texte = _LIEN.sub(r"\1", texte)
     texte = _TITRE_OU_PUCE.sub("", texte)

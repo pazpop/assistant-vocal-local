@@ -89,3 +89,8 @@ def test_nettoyer_pour_la_voix_retire_les_emojis():
     assert nettoyer_pour_la_voix("C'est noté ! 🌟") == "C'est noté !"
     assert nettoyer_pour_la_voix("🍳") == ""
     assert nettoyer_pour_la_voix("Il fait 20 °C ☀️ à l'extérieur") == "Il fait 20 °C à l'extérieur"
+
+
+def test_la_balise_de_reflexion_n_est_pas_lue():
+    """qwen3.5 en laisse parfois échapper une dans sa réponse."""
+    assert nettoyer_pour_la_voix("</think>\n\nC'est Tokyo.") == "C'est Tokyo."
