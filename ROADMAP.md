@@ -10,7 +10,8 @@ Ce qui reste à faire. L'existant (et le pourquoi des choix) est dans
 - [ ] Tests pour le reste de `launch.py` (seule la version est couverte) :
   arguments, refus des deux purges combinées.
 - [ ] Essai en vrai (micro, haut-parleurs, satellite) : la sonnerie d'un réveil
-  est-elle assez forte, « Hey Jarvis » l'arrête-t-il, et les réponses
+  est-elle assez forte, « Hey Jarvis » l'arrête-t-il, un rappel qui sonne
+  pendant l'écoute est-il pris pour une question, et les réponses
   restent-elles rapides avec Whisper et qwen3.5:9b ensemble sur le GPU ?
 - [ ] Empêcher la mise en veille du PC quand un réveil est programmé : PC en
   veille, le réveil ne sonne pas.

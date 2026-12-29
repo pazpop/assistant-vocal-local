@@ -51,8 +51,9 @@ python main.py
 Dis "Hey Jarvis" — un bip confirme que le satellite écoute, puis joue la
 réponse au fil de son arrivée. Après chaque question, il affiche
 l'enregistrement, l'envoi, la transcription et le délai avant le 1er son
-reçu. Un thread de fond joue aussi les minuteurs terminés que tu as demandés
-à ce satellite (`zone.name` doit être unique). Ctrl+C pour quitter.
+reçu. Un thread de fond joue aussi les minuteurs, réveils et rappels que tu as
+demandés à ce satellite (`zone.name` doit être unique), et les alertes météo.
+« Hey Jarvis, stop » arrête une sonnerie. Ctrl+C pour quitter.
 
 `python main.py --debug-audio` affiche le score du mot-clé et le niveau
 audio en direct, pour calibrer `wake_word.threshold`/`audio.silence_threshold`

@@ -190,6 +190,7 @@ assistant-vocal-local/
 │   ├── client_api.py               # Appel HTTP vers server/satellite_api.py
 │   ├── chrono.py                     # Texte des temps par étape affichés après chaque question
 │   └── config.yml.example, requirements.txt, README.md, tests/
+├── donnees/               # Réveils et rappels enregistrés (ignoré par git, créé au besoin)
 ├── models/                # Poids/voix téléchargés (ignoré par git, voir models/README.md)
 │   └── piper/              # Voix Piper (.onnx + .onnx.json)
 ├── tests/                 # Tests pytest du serveur (satellite/tests/ pour le client)
@@ -757,7 +758,7 @@ configurable via `dashboard.port` (8790 par défaut). N'écoute que sur
   son nom de zone (`X-Zone`) ; Jarvis fait tourner STT → LLM/outils → TTS
   et renvoie la réponse **en flux, phrase par phrase**.
 - `GET /notifications` : les sons mis de côté pour ce satellite (minuteur
-  terminé...). Le satellite n'accepte aucune connexion entrante : un thread
+  terminé, réveil, rappel, alerte météo). Le satellite n'accepte aucune connexion entrante : un thread
   de fond les réclame toutes les 3 s. Un minuteur demandé à un satellite
   sonne chez lui (`TimerManager` retient l'`origine`), pas sur le PC.
 
