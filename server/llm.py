@@ -1,5 +1,6 @@
 """Module LLM utilisant Ollama comme serveur d'inférence local."""
 import json
+import re
 import time
 from typing import Callable, Iterator
 
@@ -13,6 +14,9 @@ from trigger import contient_une_phrase
 DEMANDE_DE_PRECISION = "Je n'ai pas bien compris. Peux-tu préciser ta demande ?"
 
 QUESTION_OUVERTE_S = 60  # au-delà, la phrase suivante est une nouvelle demande
+
+# « Le réveil de 7 heures », « celui du salon » : une réponse, pas une nouvelle demande.
+_SANS_VERBE = re.compile(r"\W*(?:(?:celui|celle|ceux|celles|le|la|les|mon|ma|mes)\b|l['’])", re.IGNORECASE)
 
 CONSIGNE_JSON = (
     'Réponds uniquement par un objet JSON : {"appels": [{"outil": ..., "arguments": {...}}]} '
@@ -201,6 +205,12 @@ class LanguageModel:
         un petit modèle répond "de mémoire" au lieu de rappeler l'outil (valeur
         périmée, ou confirmation d'action jamais exécutée). Le tour reste
         mémorisé pour la suite (voir _enregistrer_echange)."""
+        if self._question_ouverte and self._question_ouverte[1] == tools and _SANS_VERBE.match(question):
+            suite = self._completer_la_demande(question, on_tool_call)
+            if suite is not None:
+                yield suite
+                return
+
         reponse = self._executer_direct(question, tools, tool_executor, on_tool_call)
         self._clore_direct(question, question, tools, tool_executor, reponse)
         yield reponse

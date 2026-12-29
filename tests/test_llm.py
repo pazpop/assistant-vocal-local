@@ -314,3 +314,18 @@ def test_ask_with_tools_dit_le_resultat_si_le_llm_reste_muet():
     flux = iter([_flux({"tool_calls": [_appel_outil()]}), _flux({"content": ""})])
     with patch("llm.ollama.chat", side_effect=lambda **kw: next(flux)):
         assert list(_lm_factice().ask_with_tools("météo ?", [{"x": 1}], lambda n, a: "Il pleut.")) == ["Il pleut."]
+
+
+def _suite_directe(suite: str) -> str:
+    """Ce que le LLM reçoit si `suite`, qui nomme elle-même l'outil, suit « Lequel ? »."""
+    lm = _lm_factice()
+    with patch("llm.ollama.chat", return_value=_appels_du_llm(("allumer", {"entity_id": "x"}))) as chat:
+        list(lm.ask_tool_direct("Annule mon réveil", [OUTIL_ALLUMER], lambda n, a: "Lequel ?"))
+        list(lm.ask_tool_direct(suite, [OUTIL_ALLUMER], lambda n, a: "Fait."))
+    return chat.call_args_list[1].kwargs["messages"][-1]["content"]
+
+
+def test_une_reponse_qui_nomme_l_outil_complete_aussi_la_demande():
+    """Seule, « Le réveil de 7 heures » en programmait un au lieu de le supprimer."""
+    assert _suite_directe("Le réveil de 7 heures") == "Annule mon réveil. Le réveil de 7 heures"
+    assert _suite_directe("Réveille-moi à 9 heures") == "Réveille-moi à 9 heures"
