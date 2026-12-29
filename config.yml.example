@@ -41,9 +41,6 @@ conversation:
   # Secondes sans parole après le mot-clé avant d'abandonner (faux
   # déclenchement : le micro ne reste pas bloqué).
   first_timeout: 8.0
-  # Phrase dite dès que le mot-clé est détecté, pour confirmer que Jarvis
-  # écoute.
-  wake_word_prompt: "Oui, comment puis-je vous aider ?"
   # Nombre d'échanges (question+réponse) gardés dans le contexte envoyé au
   # LLM le temps de cette session ; au-delà, les plus anciens sont oubliés
   # automatiquement. Pas de persistance sur disque : l'historique repart à

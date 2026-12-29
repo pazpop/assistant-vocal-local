@@ -77,7 +77,6 @@ AUDIO_INPUT_DEVICE = _get("audio.input_device", None)
 # Délai max sans parole après le mot-clé (un faux déclenchement ne bloque pas le micro)
 CONVERSATION_FIRST_TIMEOUT = _get("conversation.first_timeout", 8.0)
 CONVERSATION_FOLLOWUP_TIMEOUT = _get("conversation.followup_timeout", 6.0)
-WAKE_WORD_PROMPT = _get("conversation.wake_word_prompt", "Oui, comment puis-je vous aider ?")
 # Nombre d'échanges (question+réponse) gardés dans le contexte envoyé au LLM
 # pour cette session — pas de persistance sur disque, l'historique repart à
 # zéro à chaque lancement de l'assistant.

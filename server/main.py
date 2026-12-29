@@ -31,12 +31,12 @@ import date_time
 import satellite_api
 from alarmes import GestionnaireAlarmes
 from alarmes_outils import ALARMES_TOOLS, demande_alarme
-from audio_io import arreter_lecture, play_audio, record_until_silence, verrou_lecture
+from audio_io import arreter_lecture, lancer_lecture, play_audio, record_until_silence, verrou_lecture
 from date_time import DATE_TIME_TOOLS, demande_date_heure
 from fin_conversation import AU_REVOIR, demande_fin_conversation
 from home_assistant import HA_TOOLS, HomeAssistantClient, demande_domotique
 from llm import LanguageModel, demande_de_reset
-from phrases import decouper_en_phrases, retirer_salutation
+from phrases import decouper_en_phrases
 from stt import SpeechToText
 from timer import TIMER_TOOLS, TimerManager, demande_minuteur, generer_sonnerie
 from trigger import contient_une_phrase
@@ -405,10 +405,11 @@ def main() -> None:
     else:
         print("⏸️  API satellite désactivée (satellite.enabled: false).")
 
+    bip = generer_sonnerie(tts.sample_rate, nb_bips=1)
+
     # Pré-synthétisées une fois pour toutes : évite de faire tourner Piper
     # (et donc d'ajouter de la latence) à chaque déclenchement du mot-clé ou
     # appel d'outil.
-    salutation_audio = tts.synthesize(config.WAKE_WORD_PROMPT)
     tool_call_audios = {
         phrase: tts.synthesize(phrase) for phrase in config.LLM_TOOL_CALL_PHRASES
     }
@@ -431,32 +432,19 @@ def main() -> None:
                 arreter_lecture()  # sinon le micro capte la fin du message
             print("🎤 Mot-clé détecté, je t'écoute...")
 
-            # L'enregistrement démarre tout de suite, en parallèle de la
-            # salutation parlée — pas après. Comme ça, si tu enchaînes ta
-            # question directement après "Hey Jarvis" sans attendre "Oui,
-            # comment puis-je vous aider ?", elle est quand même captée.
-            resultat_ecoute = {"audio": np.zeros(0, dtype=np.float32)}
-
-            def _ecouter_pendant_la_salutation() -> None:
-                resultat_ecoute["audio"] = record_until_silence(
+            # Le bip se joue pendant l'écoute, pas avant : une question enchaînée
+            # juste après « Hey Jarvis » est captée en entier.
+            with verrou_lecture:  # aucune annonce pendant l'écoute
+                lancer_lecture(bip, tts.sample_rate)
+                audio = record_until_silence(
                     vad, debug=args.debug_audio, no_speech_timeout=config.CONVERSATION_FIRST_TIMEOUT
                 )
-
-            thread_ecoute = threading.Thread(target=_ecouter_pendant_la_salutation, daemon=True)
-            thread_ecoute.start()
-
-            print(f"Jarvis  : {config.WAKE_WORD_PROMPT}")
-            with verrou_lecture:  # aucune annonce pendant l'écoute
-                play_audio(salutation_audio, tts.sample_rate)
-                thread_ecoute.join()
-            audio = resultat_ecoute["audio"]
 
             # Conversation continue : tant qu'on obtient une question valide,
             # on réécoute directement après la réponse, sans redemander le
             # mot-clé. On sort de cette boucle (retour en veille) si
             # personne ne parle dans le délai imparti, si le STT ne comprend
             # rien, ou sur un au revoir ("merci").
-            premiere_ecoute = True
             while True:
                 if audio.size == 0:
                     print("→ Aucun audio capté, retour en veille.\n")
@@ -466,15 +454,6 @@ def main() -> None:
                 question = stt.transcribe(audio)
                 alarmes.arreter_sonnerie(None)  # a pu sonner pendant la conversation
                 dt_stt = time.time() - t0
-                if premiere_ecoute:
-                    premiere_ecoute = False
-                    entendu, question = question, retirer_salutation(question, config.WAKE_WORD_PROMPT)
-                    if entendu and not question:  # rien d'autre que la salutation : on réécoute
-                        with verrou_lecture:
-                            audio = record_until_silence(
-                                vad, debug=args.debug_audio, no_speech_timeout=config.CONVERSATION_FIRST_TIMEOUT
-                            )
-                        continue
                 if question and contient_une_phrase(question, ("abracadabra",)):
                     # Easter egg : déclenche volontairement le comportement
                     # "incompréhension" ci-dessous, pratique pour le tester

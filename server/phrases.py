@@ -31,18 +31,6 @@ def nettoyer_pour_la_voix(texte: str) -> str:
     return re.sub(r"\s+", " ", texte).strip()
 
 
-def retirer_salutation(entendu: str, salutation: str) -> str:
-    """Retire du début de la transcription la salutation que le micro a captée
-    sur les haut-parleurs, même sans ses premiers mots (3 mots au moins)."""
-    attendus = re.findall(r"\w+", salutation.lower())
-    mots = list(re.finditer(r"\w+", entendu))
-    for debut in range(len(attendus) - 2):
-        fin = attendus[debut:]
-        if [mot.group().lower() for mot in mots[: len(fin)]] == fin:
-            return entendu[mots[len(fin) - 1].end():].lstrip(" ,.;:!?…")
-    return entendu
-
-
 def decouper_en_phrases(fragments: Iterable[str]) -> Iterator[str]:
     """Produit chaque phrase complète dès qu'elle est terminée dans le flux,
     puis le reste éventuel (sans ponctuation finale) une fois le flux fini."""

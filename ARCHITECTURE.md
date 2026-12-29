@@ -485,18 +485,10 @@ domaines ou actions (climatisation, volets...) peuvent s'ajouter en étendant
 
 ## Conversation continue
 
-**Confirmation dès le mot-clé** : dès que "Hey Jarvis" est détecté, Jarvis
-répond tout de suite "Oui, comment puis-je vous aider ?"
-(`conversation.wake_word_prompt`) — un repère clair qu'il écoute bien.
-L'écoute de ta question démarre en parallèle de cette phrase, pas après : si
-tu enchaînes directement sans attendre qu'elle finisse, ta question est
-quand même captée.
-
-Sans casque, le micro capte aussi cette phrase : elle est retirée du début de
-la transcription (`phrases.retirer_salutation`), et Jarvis réécoute s'il n'a
-entendu qu'elle. Limite : si tu parles par-dessus, les deux voix se mélangent
-et ta question peut être mal comprise. Attends la fin de la phrase, ou baisse
-le volume des haut-parleurs.
+**Confirmation dès le mot-clé** : dès que "Hey Jarvis" est détecté, un bip
+court confirme que Jarvis écoute. Le micro est ouvert pendant le bip : tu peux
+enchaîner ta question sans attendre. Pas de phrase parlée ici : sans casque, le
+micro la capterait et la mélangerait à ta question.
 
 **Phrase d'attente pendant un appel d'outil** : la météo, le minuteur et la
 domotique demandent un aller-retour réseau qui prend un instant. Dès que le

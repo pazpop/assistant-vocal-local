@@ -6,7 +6,7 @@ un bon candidat à tester en isolation, sans micro, LLM ni Piper.
 """
 import pytest
 
-from phrases import FIN_DE_PHRASE, decouper_en_phrases, nettoyer_pour_la_voix, retirer_salutation
+from phrases import FIN_DE_PHRASE, decouper_en_phrases, nettoyer_pour_la_voix
 
 
 def test_phrase_simple():
@@ -94,20 +94,3 @@ def test_nettoyer_pour_la_voix_retire_les_emojis():
 def test_la_balise_de_reflexion_n_est_pas_lue():
     """qwen3.5 en laisse parfois échapper une dans sa réponse."""
     assert nettoyer_pour_la_voix("</think>\n\nC'est Tokyo.") == "C'est Tokyo."
-
-
-@pytest.mark.parametrize(
-    "entendu, attendu",
-    [
-        ("Oui, comment puis-je vous aider ? Stop !", "Stop !"),
-        ("Comment puis-je vous aider, mets un minuteur.", "mets un minuteur."),
-        ("oui comment puis-je vous aider", ""),
-        ("Oui, quelle heure est-il ?", "Oui, quelle heure est-il ?"),
-        ("Quelle heure est-il ?", "Quelle heure est-il ?"),
-        ("Tu peux aider ?", "Tu peux aider ?"),
-        ("", ""),
-    ],
-)
-def test_retirer_salutation(entendu, attendu):
-    """Sans casque, le micro capte la salutation, parfois sans son début."""
-    assert retirer_salutation(entendu, "Oui, comment puis-je vous aider ?") == attendu

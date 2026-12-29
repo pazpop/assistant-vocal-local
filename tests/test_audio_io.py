@@ -16,8 +16,5 @@ def test_une_annonce_attend_la_fin_de_l_ecoute():
             annonce.start()
             annonce.join(timeout=0.2)
             sd.play.assert_not_called()
-
-            audio_io.play_audio(son, 16000)  # la salutation, elle, passe
-            assert sd.play.call_count == 1
         annonce.join(timeout=5)
-        assert sd.play.call_count == 2
+        sd.play.assert_called_once()

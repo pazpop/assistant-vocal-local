@@ -36,9 +36,6 @@ Ce qui reste à faire. L'existant (et le pourquoi des choix) est dans
   et `construire_outils`).
 - [ ] `launch.py` : respecter `OLLAMA_HOST` (codé en dur sur
   `localhost:11434`) et fermer la réponse de `urlopen`.
-- [ ] Question posée par-dessus « Oui, comment puis-je vous aider ? » : sans
-  casque, Whisper mélange parfois les deux voix. Piste : un bip court à la
-  place de la phrase, comme sur le satellite.
 - [ ] Charger les modèles au démarrage en parallèle (STT, TTS, VAD, mot-clé).
 - [ ] Import paresseux de FastAPI/uvicorn quand `satellite.enabled: false`.
 
