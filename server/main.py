@@ -36,7 +36,7 @@ from date_time import DATE_TIME_TOOLS, demande_date_heure
 from fin_conversation import AU_REVOIR, demande_fin_conversation
 from home_assistant import HA_TOOLS, HomeAssistantClient, demande_domotique
 from llm import LanguageModel, demande_de_reset
-from phrases import decouper_en_phrases
+from phrases import decouper_en_phrases, retirer_salutation
 from stt import SpeechToText
 from timer import TIMER_TOOLS, TimerManager, demande_minuteur, generer_sonnerie
 from trigger import contient_une_phrase
@@ -456,6 +456,7 @@ def main() -> None:
             # mot-clé. On sort de cette boucle (retour en veille) si
             # personne ne parle dans le délai imparti, si le STT ne comprend
             # rien, ou sur un au revoir ("merci").
+            premiere_ecoute = True
             while True:
                 if audio.size == 0:
                     print("→ Aucun audio capté, retour en veille.\n")
@@ -465,6 +466,15 @@ def main() -> None:
                 question = stt.transcribe(audio)
                 alarmes.arreter_sonnerie(None)  # a pu sonner pendant la conversation
                 dt_stt = time.time() - t0
+                if premiere_ecoute:
+                    premiere_ecoute = False
+                    entendu, question = question, retirer_salutation(question, config.WAKE_WORD_PROMPT)
+                    if entendu and not question:  # rien d'autre que la salutation : on réécoute
+                        with verrou_lecture:
+                            audio = record_until_silence(
+                                vad, debug=args.debug_audio, no_speech_timeout=config.CONVERSATION_FIRST_TIMEOUT
+                            )
+                        continue
                 if question and contient_une_phrase(question, ("abracadabra",)):
                     # Easter egg : déclenche volontairement le comportement
                     # "incompréhension" ci-dessous, pratique pour le tester

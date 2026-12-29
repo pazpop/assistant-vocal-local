@@ -492,11 +492,11 @@ L'écoute de ta question démarre en parallèle de cette phrase, pas après : si
 tu enchaînes directement sans attendre qu'elle finisse, ta question est
 quand même captée.
 
-Limite à connaître : sur certains micros/haut-parleurs très proches l'un de
-l'autre (sans annulation d'écho matérielle), le micro peut capter un peu de
-la voix de Jarvis lui-même. Si tu remarques des transcriptions polluées par
-"Oui comment puis-je vous aider", baisse le volume des haut-parleurs ou
-éloigne-les du micro.
+Sans casque, le micro capte aussi cette phrase : elle est retirée du début de
+la transcription (`phrases.retirer_salutation`), et Jarvis réécoute s'il n'a
+entendu qu'elle. Limite : si tu parles par-dessus, les deux voix se mélangent
+et ta question peut être mal comprise. Attends la fin de la phrase, ou baisse
+le volume des haut-parleurs.
 
 **Phrase d'attente pendant un appel d'outil** : la météo, le minuteur et la
 domotique demandent un aller-retour réseau qui prend un instant. Dès que le
