@@ -636,6 +636,9 @@ supplémentaire.
   pour couper uniquement ce sondage — la vérification à la demande reste
   disponible. L'annonce passe par le même verrou de lecture audio que les
   minuteurs, donc jamais de chevauchement avec une conversation en cours.
+  Elle est dite sur le PC et sur tous les satellites qui se sont connectés
+  depuis le démarrage de Jarvis ; un satellite éteint plus de 10 minutes la
+  manque.
 
 `quiet_hours_start`/`quiet_hours_end` coupent l'annonce **proactive** la
 nuit (22h-8h par défaut) : une alerte qui apparaît pendant cette période est

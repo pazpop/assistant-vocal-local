@@ -9,8 +9,13 @@ Ce qui reste à faire. L'existant (et le pourquoi des choix) est dans
 
 - [ ] Tests pour le reste de `launch.py` (seule la version est couverte) :
   arguments, refus des deux purges combinées.
-- [ ] Alertes météo : les diffuser aussi aux satellites (aujourd'hui, seul le
-  PC les annonce). Même mécanisme que les minuteurs (`BoiteNotifications`).
+- [ ] Essai en vrai (micro, haut-parleurs, satellite) : la sonnerie d'un réveil
+  est-elle assez forte, « Hey Jarvis » l'arrête-t-il, et les réponses
+  restent-elles rapides avec Whisper et qwen3.5:9b ensemble sur le GPU ?
+- [ ] Empêcher la mise en veille du PC quand un réveil est programmé : PC en
+  veille, le réveil ne sonne pas.
+- [ ] Prévisions météo sur une semaine (« lundi », « ce week-end ») :
+  aujourd'hui seuls demain et après-demain sont gérés.
 - [ ] Sécurité : limiter les essais de clé API.
 - [ ] Mesurer `beam_size=1` pour le STT (latence).
 - [ ] Routage par sous-chaîne (`trigger.py`) : normaliser accents/apostrophes
@@ -126,8 +131,6 @@ passer les noms d'artistes de la bibliothèque à Whisper (`initial_prompt`).
   requêtes/mois), sur le modèle de `weather.py`. Risque : qwen3.5:9b peut
   mal interpréter des extraits. Prototyper, tester sur des questions
   factuelles, puis décider.
-- **Prévisions plus lointaines** (« ce week-end », « lundi », une semaine) :
-  aujourd'hui seuls demain et après-demain sont gérés.
 - **Contrôle du PC** (ouvrir applications/sites par la voix).
 - **Génération d'images et de son en local**, via Open WebUI, sans application
   tierce (piste, rien de décidé ; non prioritaire) :

@@ -9,7 +9,7 @@ puis envoyée aussitôt (même principe que main.parler_en_flux). Tout le
 pipeline (STT -> LLM/outils -> TTS) tourne ici : le satellite n'a besoin que
 d'un micro et d'un haut-parleur.
 
-`GET /notifications` : sons en attente pour ce satellite (minuteur terminé...).
+`GET /notifications` : sons en attente pour ce satellite (minuteur, alerte météo...).
 Un satellite n'accepte pas de connexion entrante : il vient les chercher.
 
 Format des réponses audio : une suite de trames, chacune = 4 octets (entier
@@ -124,6 +124,7 @@ class BoiteNotifications:
     def __init__(self) -> None:
         self._verrou = threading.Lock()
         self._par_zone: dict[str, deque[tuple[float, bytes]]] = {}
+        self._zones_connues: set[str] = set()
 
     def deposer(self, zone: str, audio: np.ndarray, sample_rate: int) -> None:
         trame = _trame(_audio_vers_wav(audio, sample_rate))
@@ -131,6 +132,13 @@ class BoiteNotifications:
             self._par_zone.setdefault(zone, deque(maxlen=NOTIFICATIONS_MAX_PAR_ZONE)).append(
                 (time.monotonic(), trame)
             )
+
+    def deposer_partout(self, audio: np.ndarray, sample_rate: int) -> None:
+        """Pour tous les satellites venus chercher leurs sons depuis le démarrage."""
+        with self._verrou:
+            zones = list(self._zones_connues)
+        for zone in zones:
+            self.deposer(zone, audio, sample_rate)
 
     def en_attente(self, zone: str) -> bool:
         """Vrai si le satellite n'a pas encore récupéré son dernier son."""
@@ -140,6 +148,7 @@ class BoiteNotifications:
     def retirer(self, zone: str) -> bytes:
         """Toutes les trames en attente pour `zone` (b"" s'il n'y en a pas)."""
         with self._verrou:
+            self._zones_connues.add(zone)
             limite = time.monotonic() - NOTIFICATION_VALIDITE_S
             return b"".join(trame for instant, trame in self._par_zone.pop(zone, ()) if instant >= limite)
 

@@ -246,3 +246,16 @@ def test_boite_notifications_dit_si_un_son_attend():
     assert boite.en_attente("cuisine")
     boite.retirer("cuisine")
     assert not boite.en_attente("cuisine")
+
+
+def test_une_alerte_est_livree_a_chaque_satellite_deja_venu(client):
+    def sons(zone):
+        return client.get("/notifications", headers={"X-API-Key": CLE, "X-Zone": zone}).content
+
+    assert sons("cuisine") == sons("chambre") == b""
+
+    client.boite.deposer_partout(np.zeros(4, dtype=np.float32), 16000)
+
+    assert sons("cuisine") == sons("chambre") != b""
+    assert sons("cuisine") == b""  # une seule fois
+    assert sons("salon") == b""  # jamais venu avant l'alerte

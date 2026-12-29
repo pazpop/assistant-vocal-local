@@ -300,14 +300,18 @@ def main() -> None:
     else:
         print("⏸️  Météo désactivée (weather.enabled: false).")
 
+    boite_notifications = satellite_api.BoiteNotifications()
+
     def annoncer_alerte(texte: str) -> None:
         """Appelé (dans le thread de sondage de AlertesMeteoClient) dès
         qu'une nouvelle alerte météo apparaît dans le flux — jamais pour une
-        alerte déjà annoncée. play_audio() sérialise avec le reste (réponses,
-        minuteurs) via le même verrou."""
+        alerte déjà annoncée. Déposée chez les satellites avant d'être jouée
+        ici : play_audio() attend la fin des sons en cours (même verrou)."""
         message = f"Alerte météo : {texte}"
         print(f"\n🚨 Jarvis  : {message}\n")
-        play_audio(tts.synthesize(message), tts.sample_rate)
+        audio = tts.synthesize(message)
+        boite_notifications.deposer_partout(audio, tts.sample_rate)
+        play_audio(audio, tts.sample_rate)
 
     alertes_client: AlertesMeteoClient | None = None
     if config.ALERTS_ENABLED:
@@ -319,7 +323,6 @@ def main() -> None:
     else:
         print("⏸️  Alertes météo désactivées (alerts.enabled: false).")
 
-    boite_notifications = satellite_api.BoiteNotifications()
     sonnerie_audio = generer_sonnerie(tts.sample_rate)
 
     def sonner(message: str, origine: str | None) -> None:
