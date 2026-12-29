@@ -693,6 +693,7 @@ Jarvis : J'ai arrêté le minuteur 1.
 **Jamais par-dessus une conversation** : si un minuteur, un rappel ou une
 alerte arrive pendant que Jarvis parle ou t'écoute, l'annonce attend son tour
 (`audio_io.verrou_lecture`) ; sinon le micro la prendrait pour une question.
+« Hey Jarvis » coupe l'annonce en cours, pour ne rien perdre de ta question.
 Sur un satellite, elle n'attend que la fin de la réponse.
 
 ## Réveils et rappels

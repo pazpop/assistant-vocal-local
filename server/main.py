@@ -428,8 +428,8 @@ def main() -> None:
     while True:
         try:
             detector.wait_for_wakeword(debug=args.debug_audio)
-            if alarmes.arreter_sonnerie(None):
-                arreter_lecture()  # sinon le micro capte la fin du message
+            alarmes.arreter_sonnerie(None)
+            arreter_lecture()  # une annonce en cours ferait perdre la question
             print("🎤 Mot-clé détecté, je t'écoute...")
 
             # Le bip se joue pendant l'écoute, pas avant : une question enchaînée
