@@ -17,6 +17,11 @@ Ce qui reste à faire. L'existant (et le pourquoi des choix) est dans
   veille, le réveil ne sonne pas.
 - [ ] Prévisions météo sur une semaine (« lundi », « ce week-end ») :
   aujourd'hui seuls demain et après-demain sont gérés.
+- [ ] Mettre à jour les bibliothèques (`requirements.txt` et
+  `satellite/requirements.txt`, mêmes versions dans les deux), après l'essai en
+  vrai : sinon, on ne saura pas d'où vient un problème. Surtout Piper, FastAPI,
+  uvicorn, onnxruntime et numpy. Relancer les tests, puis essayer la voix et le
+  mot-clé.
 - [ ] Sécurité : limiter les essais de clé API.
 - [ ] Mesurer `beam_size=1` pour le STT (latence).
 - [ ] Routage par sous-chaîne (`trigger.py`) : normaliser accents/apostrophes
