@@ -11,9 +11,14 @@ dossier). Voir satellite/README.md > Tests.
 import shutil
 import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
+
+# Aucun test ne joue ni n'enregistre de son, et le vrai sounddevice refuse de
+# se charger sur une machine sans serveur audio (celles de GitHub).
+sys.modules["sounddevice"] = MagicMock()
 
 _config_yml = RACINE / "config.yml"
 _exemple = RACINE / "config.yml.example"
