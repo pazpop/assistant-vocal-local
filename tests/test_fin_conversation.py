@@ -40,3 +40,9 @@ def test_une_demande_n_est_pas_un_au_revoir():
         "Quelle heure est-il ?",
     ):
         assert not demande_fin_conversation(texte), texte
+
+
+def test_jarvis_mal_transcrit():
+    """Whisper écrit parfois « Jarvie » ou « Jervis »."""
+    assert demande_fin_conversation("Merci Jarvie.")
+    assert demande_fin_conversation("Merci, Jervis !")
