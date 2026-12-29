@@ -63,6 +63,21 @@ Procédure matériel/OS/pilotes :
   ne met pas le code à jour, et `launch.py` signale seulement qu'une nouvelle
   version existe.
 
+## Apple Home sans Home Assistant (prochaine version)
+
+Apple Home ne se pilote pas directement depuis Windows. Piste retenue : Jarvis
+se présente comme un pont HomeKit
+([HAP-python](https://github.com/ikalchev/HAP-python)) avec des interrupteurs
+virtuels (« Jarvis salon ») ; des automatisations Apple Home, exécutées par un
+HomePod ou une Apple TV, allument et éteignent les vraies lampes. Limites :
+deux automatisations par lampe, et Jarvis ne connaît pas son état réel.
+
+- [ ] Lire la licence de HAP-python (compatible GPL-3.0 ?).
+- [ ] Essai avec une seule lampe : l'interrupteur virtuel déclenche-t-il bien
+  l'automatisation ? Ne continuer que si oui.
+- [ ] Module `apple_home.py`, désactivé par défaut, interrupteurs listés dans
+  `config.yml`.
+
 ## Module musique
 
 Objectif : « Hey Jarvis, peux-tu mettre la chanson XXX de l'artiste YYY »,
