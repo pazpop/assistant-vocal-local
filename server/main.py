@@ -31,7 +31,7 @@ import date_time
 import satellite_api
 from alarmes import GestionnaireAlarmes
 from alarmes_outils import ALARMES_TOOLS, demande_alarme
-from audio_io import play_audio, record_until_silence
+from audio_io import arreter_lecture, play_audio, record_until_silence, verrou_lecture
 from date_time import DATE_TIME_TOOLS, demande_date_heure
 from fin_conversation import AU_REVOIR, demande_fin_conversation
 from home_assistant import HA_TOOLS, HomeAssistantClient, demande_domotique
@@ -427,7 +427,8 @@ def main() -> None:
     while True:
         try:
             detector.wait_for_wakeword(debug=args.debug_audio)
-            alarmes.arreter_sonnerie(None)
+            if alarmes.arreter_sonnerie(None):
+                arreter_lecture()  # sinon le micro capte la fin du message
             print("🎤 Mot-clé détecté, je t'écoute...")
 
             # L'enregistrement démarre tout de suite, en parallèle de la
@@ -445,9 +446,9 @@ def main() -> None:
             thread_ecoute.start()
 
             print(f"Jarvis  : {config.WAKE_WORD_PROMPT}")
-            play_audio(salutation_audio, tts.sample_rate)
-
-            thread_ecoute.join()
+            with verrou_lecture:  # aucune annonce pendant l'écoute
+                play_audio(salutation_audio, tts.sample_rate)
+                thread_ecoute.join()
             audio = resultat_ecoute["audio"]
 
             # Conversation continue : tant qu'on obtient une question valide,
@@ -518,9 +519,10 @@ def main() -> None:
                 dashboard.enregistrer_latence("reponse", time.time() - t_reponse)
                 print("👂 (je t'écoute encore — dis \"merci\" pour terminer)\n")
 
-                audio = record_until_silence(
-                    vad, debug=args.debug_audio, no_speech_timeout=config.CONVERSATION_FOLLOWUP_TIMEOUT
-                )
+                with verrou_lecture:
+                    audio = record_until_silence(
+                        vad, debug=args.debug_audio, no_speech_timeout=config.CONVERSATION_FOLLOWUP_TIMEOUT
+                    )
 
         except KeyboardInterrupt:
             print("\nArrêt de l'assistant.")

@@ -698,11 +698,10 @@ Toi    : Arrête le premier.
 Jarvis : J'ai arrêté le minuteur 1.
 ```
 
-**Limite à connaître** : si un minuteur sonne pendant que Jarvis parle déjà,
-l'annonce attend son tour (`audio_io.py` sérialise toute lecture audio). Si
-le minuteur sonne pendant que *toi* tu parles, rien ne retient le carillon :
-il peut être capté par le micro en même temps que ta voix, comme pour la
-salutation du mot-clé (voir [Conversation continue](#conversation-continue)).
+**Jamais par-dessus une conversation** : si un minuteur, un rappel ou une
+alerte arrive pendant que Jarvis parle ou t'écoute, l'annonce attend son tour
+(`audio_io.verrou_lecture`) ; sinon le micro la prendrait pour une question.
+Sur un satellite, elle n'attend que la fin de la réponse.
 
 ## Réveils et rappels
 

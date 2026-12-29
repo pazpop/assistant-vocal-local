@@ -11,8 +11,10 @@ from vad import VoiceActivityDetector
 # Sérialise toute lecture audio : sans ça, l'annonce de fin d'un minuteur
 # (déclenchée dans son propre thread) pourrait se jouer par-dessus une
 # réponse de Jarvis en cours. Avec ce verrou, l'un attend simplement que
-# l'autre ait fini de parler.
-_verrou_lecture = threading.Lock()
+# l'autre ait fini de parler. main.py le garde aussi pendant l'écoute : le micro
+# prendrait une annonce pour une question. RLock : la salutation se joue pendant
+# l'écoute, dans le thread qui tient déjà le verrou.
+verrou_lecture = threading.RLock()
 
 
 def record_until_silence(
@@ -115,6 +117,11 @@ def play_audio(audio: np.ndarray, sample_rate: int) -> None:
     """Joue un signal audio sur les haut-parleurs par défaut (bloquant)."""
     if audio.size == 0:
         return
-    with _verrou_lecture:
+    with verrou_lecture:
         sd.play(audio, samplerate=sample_rate)
         sd.wait()
+
+
+def arreter_lecture() -> None:
+    """Coupe le son en cours, depuis un autre thread que celui qui le joue."""
+    sd.stop()
