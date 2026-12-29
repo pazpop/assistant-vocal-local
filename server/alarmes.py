@@ -87,7 +87,8 @@ class GestionnaireAlarmes:
         """Fait sonner ce qui est dû. Renvoie les threads lancés (pour les tests)."""
         maintenant = self._horloge()
         with self._verrou:
-            dues = [a for a in self._alarmes if a.prochaine <= maintenant]
+            # timestamp() : au retour à l'heure d'hiver, 1 h 10 revient après 1 h 50.
+            dues = [a for a in self._alarmes if a.prochaine.timestamp() <= maintenant.timestamp()]
             if not dues:
                 return []
             messages = [(a, self._message(a, maintenant)) for a in dues]

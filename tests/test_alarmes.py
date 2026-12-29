@@ -191,3 +191,16 @@ def test_demande_alarme():
 def test_type_absent_deduit_du_texte(banc):
     assert "rappel" in banc.dire(None, texte="fermer la porte", dans_minutes=5)
     assert "Réveil" in banc.dire(None, dans_minutes=5)
+
+
+def test_rappel_pendant_le_passage_a_l_heure_d_hiver(tmp_path):
+    """1 h 50 + 20 minutes = 1 h 10 : la même heure, une seconde fois."""
+    toronto = ZoneInfo("America/Toronto")
+    maintenant = [datetime(2026, 11, 1, 1, 50, tzinfo=toronto)]
+    gestionnaire = GestionnaireAlarmes(lambda *a: None, tmp_path / "a.json", lambda: maintenant[0])
+    gestionnaire.executer_outil("programmer_alarme", {"type": "rappel", "texte": "x", "dans_minutes": 20})
+    assert gestionnaire.verifier() == []
+
+    maintenant[0] = datetime(2026, 11, 1, 1, 10, fold=1, tzinfo=toronto)
+    assert len(gestionnaire.verifier()) == 1
+    gestionnaire.arreter_sonnerie(None)
